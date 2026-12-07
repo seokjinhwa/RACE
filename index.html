@@ -49,6 +49,9 @@ button:disabled{opacity:.45;cursor:default}
 .pick input{display:none}
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
 .bar .t{margin-left:auto;font-size:15px;color:var(--mute)}
+.ctl{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-top:10px}
+.ctl button{padding:0 2px;font-size:15px;white-space:nowrap}
+.ctl .pl{background:var(--blue);color:#fff;border-color:transparent;font-weight:700}
 .seek{width:100%;margin-top:10px;accent-color:var(--blue)}
 .wave{position:relative;height:72px;margin-top:8px;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;cursor:pointer;touch-action:manipulation}
 .wave canvas{position:absolute;inset:0;width:100%;height:100%}
@@ -65,16 +68,24 @@ button:disabled{opacity:.45;cursor:default}
   <input id="seek" class="seek" type="range" min="0" max="1000" value="0" aria-label="재생 위치">
   <div class="wave" id="waveBox" hidden><canvas id="wave"></canvas></div>
   <p class="wmsg" id="wmsg"></p>
+  <div class="ctl">
+    <button id="toStart">⏮ 처음</button>
+    <button id="m1s">-1초</button>
+    <button id="back" aria-label="한 프레임 뒤로">-1f</button>
+    <button id="play" class="pl">▶ 재생</button>
+    <button id="fwd" aria-label="한 프레임 앞으로">+1f</button>
+    <button id="p1s">+1초</button>
+  </div>
   <div class="bar">
-    <button id="play" style="min-width:76px">▶ 재생</button>
-    <button id="back" aria-label="한 프레임 뒤로">◀ 1f</button>
-    <button id="fwd" aria-label="한 프레임 앞으로">1f ▶</button>
+    <button id="toGun">출발 지점으로</button>
+    <button id="toPlayFrom" disabled>↺ 재생 시작한 곳</button>
     <select id="rate" aria-label="재생 속도"><option value="0.25">0.25x</option><option value="0.5" selected>0.5x</option><option value="1">1x</option></select>
     <button id="mute">소리 켜짐</button>
     <button id="findGun" hidden>출발 신호 찾기</button>
     <label style="font-size:14px;display:flex;gap:6px;align-items:center"><input id="showOv" type="checkbox" checked> 오버레이</label>
     <span class="t mono" id="tnow">0.000s</span>
   </div>
+  <p class="wmsg">영상을 좌우로 밀면 조금씩 앞뒤로 움직이고, 짧게 누르면 재생/정지돼요.</p>
   <label class="pick" style="margin-top:10px;background:transparent;color:var(--blue);border:1px solid var(--line);font-weight:600">다른 영상<input id="file2" type="file" accept="video/*"></label>
 </div>
 
@@ -249,7 +260,7 @@ function drawOverlay(c,W,H,t){
  c.restore()}
 
 /* ---------- 플레이어 ---------- */
-function load(f){if(!f)return;if(objUrl)URL.revokeObjectURL(objUrl);objUrl=URL.createObjectURL(f);video.src=objUrl;marks=[];renderMarks();
+function load(f){if(!f)return;if(objUrl)URL.revokeObjectURL(objUrl);objUrl=URL.createObjectURL(f);video.src=objUrl;marks=[];playFrom=null;$('toPlayFrom').disabled=true;renderMarks();
  $('empty').hidden=true;$('player').hidden=false;$('out').hidden=true;buildWave(f)}
 $('file').onchange=e=>load(e.target.files[0]);$('file2').onchange=e=>load(e.target.files[0]);
 video.addEventListener('loadedmetadata',()=>{ov.width=video.videoWidth;ov.height=video.videoHeight;place();video.playbackRate=+$('rate').value;video.currentTime=0.001});
@@ -261,6 +272,18 @@ video.addEventListener('play',()=>$('play').textContent='❚❚ 정지');video.a
 const step=d=>{if(exporting)return;video.pause();video.currentTime=Math.max(0,Math.min(video.duration||0,video.currentTime+d/fps))};
 $('back').onclick=()=>step(-1);$('fwd').onclick=()=>step(1);
 $('rate').onchange=e=>video.playbackRate=+e.target.value;
+let playFrom=null;
+const seekSafe=t=>{if(exporting||!video.duration)return;video.pause();video.currentTime=Math.max(0,Math.min(video.duration,t))};
+$('toStart').onclick=()=>seekSafe(0);
+$('m1s').onclick=()=>seekSafe(video.currentTime-1);$('p1s').onclick=()=>seekSafe(video.currentTime+1);
+$('toGun').onclick=()=>{const s=findT('start');seekSafe(s!=null?Math.max(0,s-1):0)};
+$('toPlayFrom').onclick=()=>{if(playFrom!=null)seekSafe(playFrom)};
+video.addEventListener('play',()=>{if(!exporting){playFrom=video.currentTime;$('toPlayFrom').disabled=false}});
+{let sx=null,st0=0,moved=false;const sg=$('stage');sg.style.touchAction='pan-y';
+ sg.addEventListener('pointerdown',e=>{if(exporting||!video.duration)return;sx=e.clientX;st0=video.currentTime;moved=false;try{sg.setPointerCapture(e.pointerId)}catch(_){}});
+ sg.addEventListener('pointermove',e=>{if(sx==null)return;const dx=e.clientX-sx;if(!moved&&Math.abs(dx)<8)return;if(!moved){moved=true;video.pause()}video.currentTime=Math.max(0,Math.min(video.duration,st0+dx*0.02))});
+ sg.addEventListener('pointerup',()=>{if(sx==null)return;if(!moved)togglePlay();sx=null});
+ sg.addEventListener('pointercancel',()=>{sx=null})}
 $('seek').oninput=e=>{if(video.duration&&!exporting)video.currentTime=video.duration*e.target.value/1000};
 function loop(){
  drawWave();
