@@ -104,6 +104,8 @@ button:disabled{opacity:.45;cursor:default}
     <select id="boSel" aria-label="브레이크아웃 거리"></select>
     <button id="bBo" style="border-color:#f97316;color:#c2410c;font-weight:700">브레이크아웃</button>
   </div>
+  <div class="dist"><button id="bRt" style="flex:1;border-color:#0891b2;color:#0e7490;font-weight:700">발 떨어짐 (스타트 반응 / 교대 반응)</button></div>
+  <p class="wmsg">스타트 반응: 출발 신호 순간에 '출발', 발이 출발대에서 떨어지는 순간에 '발 떨어짐'을 누르세요. 계영에서는 교대 터치 뒤 다음 주자 발이 떨어질 때 누르면 교대 반응이 나와요.</p>
   <p class="wmsg">브레이크아웃: 머리가 수면 위로 나오는 순간에 멈추고, 레인 로프 색(5m·15m 표시)을 보고 벽에서의 거리를 고른 뒤 누르세요. 턴 후 브레이크아웃은 턴 벽 거리 표시를 먼저 찍어 주세요.</p>
   <p class="wmsg">영상을 좌우로 밀면 조금씩 앞뒤로 움직이고, 짧게 누르면 재생/정지돼요.</p>
   <label class="pick" style="margin-top:10px;background:transparent;color:var(--blue);border:1px solid var(--line);font-weight:600">다른 영상<input id="file2" type="file" accept="video/*"></label>
@@ -169,6 +171,7 @@ button:disabled{opacity:.45;cursor:default}
 </style>
 <div class="box">
   <h2>기록 요약 · 마크 목록</h2>
+  <div class="bar" style="margin:-4px 0 10px"><span class="hint" id="saveState" style="margin:0">영상을 불러오면 작업이 자동으로 임시저장돼요.</span><button id="bReset" style="margin-left:auto">작업 초기화</button></div>
   <div class="sum" id="sum"></div>
   <div id="legSum"></div>
   <ul class="marks" id="marks"></ul>
@@ -192,6 +195,7 @@ button:disabled{opacity:.45;cursor:default}
     <label>거리<select data-k="dist"><option value="25">25m</option><option value="50" selected>50m</option><option value="100">100m</option><option value="200">200m</option><option value="400">400m</option></select></label>
     <label>풀 길이<select data-k="pool"><option value="50">50m (롱코스)</option><option value="25">25m (숏코스)</option></select></label>
     <label id="countBox">자유형·배영 카운트<select data-k="count"><option value="arm">한 팔마다 탭 (SPM·DPS는 사이클로 환산)</option><option value="cycle">사이클마다 탭 (오른손만)</option></select></label>
+    <label>오버레이 바 진하기<input data-k="alpha" type="range" min="0.15" max="1" step="0.05" style="padding:0;accent-color:var(--blue)"></label>
     <label>레인<input data-k="lane" inputmode="numeric" placeholder="4"></label>
     <label>대회명<input data-k="meet" placeholder="제16회 ○○배"></label>
     <label>부문<input data-k="cat" placeholder="남자 성인부 결승"></label>
@@ -217,7 +221,7 @@ button:disabled{opacity:.45;cursor:default}
 const $=id=>document.getElementById(id);
 const video=$('video'),ov=$('ov'),octx=ov.getContext('2d');
 let marks=[],fps=30,exporting=false,cancel=false,outBlob=null,objUrl=null;
-const meta={name:'',date:'',stroke:'BUTTERFLY',dist:50,pool:50,lane:'',meet:'',cat:'',count:'arm',mode:'ind',legs:['','','','']};
+const meta={name:'',date:'',stroke:'BUTTERFLY',dist:50,pool:50,lane:'',meet:'',cat:'',count:'arm',alpha:0.9,mode:'ind',legs:['','','','']};
 const armMode=(st=meta.stroke)=>meta.count!=='cycle'&&(st==='FREESTYLE'||st==='BACKSTROKE');
 const KOR={BUTTERFLY:'접영',BACKSTROKE:'배영',BREASTSTROKE:'평영',FREESTYLE:'자유형',IM:'개인혼영'},MED=['BACKSTROKE','BREASTSTROKE','BUTTERFLY','FREESTYLE'];
 const relay=()=>meta.mode==='free'||meta.mode==='medley';
@@ -226,10 +230,14 @@ const legStroke=i=>meta.mode==='medley'?MED[i]:meta.mode==='free'?'FREESTYLE':me
 const legTs=()=>marks.filter(x=>x.type==='leg').map(x=>x.t);
 function legAt(t){const L=legTs();let i=0;while(i<L.length&&L[i]<=t)i++;return Math.min(i,3)}
 function legBounds(i){const s=findT('start'),f=findT('finish'),L=legTs();return[i===0?s:(L[i-1]!=null?L[i-1]:null),i<L.length?L[i]:(i===3?f:null)]}
+function rtBase(t){let b=null,ex=false;for(const m of marks){if(m.t>t)break;if(m.type==='start'){b=m.t;ex=false}else if(m.type==='leg'){b=m.t;ex=true}}return b==null?null:{b,ex}}
+function lastRt(t){let r=null;for(const m of marks)if(m.type==='rt'&&m.t<=t){const q=rtBase(m.t-1e-6);if(q)r={v:m.t-q.b,ex:q.ex}}return r}
+function lastBo(t){let r=null;for(const m of marks)if(m.bo&&m.t<=t)r=m;return r}
 function legStat(i){const[a,b]=legBounds(i);if(a==null)return null;const st=marks.filter(x=>x.type==='stroke'&&x.t>=a&&(b==null||x.t<=b));
  let spm=0;if(st.length>=2&&st[st.length-1].t>st[0].t){spm=60*(st.length-1)/(st[st.length-1].t-st[0].t);if(armMode(legStroke(i)))spm/=2}
  return{time:b!=null?b-a:null,n:st.length,spm}}
 try{Object.assign(meta,JSON.parse(localStorage.getItem('swimMeta')||'{}'))}catch(e){}
+let curKey=null,saveTimer=null,restoring=false;
 const saveMeta=()=>{try{localStorage.setItem('swimMeta',JSON.stringify(meta))}catch(e){}};
 
 /* ---------- 계산 ---------- */
@@ -269,20 +277,25 @@ function drawOverlay(c,W,H,t){
  c.save();c.textAlign='left';c.textBaseline='alphabetic';
  // 오른쪽 위: RACE TIME
  const trw=Math.min(380*S,W*0.4),trx=W-pad-trw;
- c.fillStyle='rgba(255,255,255,0.9)';rr(c,trx,y0,trw,ch,16*S);c.fill();
+ const A=Math.max(0.1,Math.min(1,+meta.alpha||0.9)),BG=`rgba(255,255,255,${A})`;
+ const rtm=lastRt(t),bom=lastBo(t),ex=(rtm?1:0)+(bom?1:0),ch2=ch+ex*36*S;
+ c.fillStyle=BG;rr(c,trx,y0,trw,ch2,16*S);c.fill();
  c.fillStyle='#334155';c.font=F(700,22*S,MONO);c.fillText('RACE TIME',trx+20*S,y0+42*S);
  const stt=st.finished?'FINAL':st.running?'LIVE':'READY',sc=st.finished?'#1d4ed8':st.running?'#16a34a':'#64748b';
  c.font=F(700,18*S,MONO);const sw=c.measureText(stt).width+20*S;
  c.fillStyle=sc;rr(c,trx+trw-20*S-sw,y0+18*S,sw,32*S,6*S);c.fill();c.fillStyle='#fff';c.fillText(stt,trx+trw-10*S-sw,y0+40*S);
  if(relay()){c.fillStyle='#7c3aed';c.font=F(700,22*S,MONO);c.fillText(`LEG ${st.li+1}  ${fmtRace(st.legTime)}`,trx+20*S,y0+76*S)}
  c.fillStyle='#0f172a';c.font=F(800,(relay()?72:88)*S,MONO);c.textAlign='right';c.fillText(fmtRace(st.race),trx+trw-20*S,y0+ch-26*S);c.textAlign='left';
+ {let ly=y0+ch+8*S;c.font=F(700,22*S,MONO);
+  if(rtm){c.fillStyle='#0e7490';c.fillText(`${rtm.ex?'EXCH':'REACTION'} ${rtm.ex&&rtm.v>=0?'+':''}${rtm.v.toFixed(2)}s`,trx+20*S,ly);ly+=36*S}
+  if(bom){c.fillStyle='#c2410c';c.fillText(`BREAKOUT ${bom.x}m · ${(bom.t-bom.wt).toFixed(2)}s`,trx+20*S,ly)}}
  // 왼쪽 위: 선수 정보
  const title=(relay()?`4×${legDist()}M ${meta.mode==='medley'?'MEDLEY':'FREESTYLE'} RELAY`:`${meta.dist}M ${meta.stroke}`)+(meta.lane?' • '+meta.lane+'번레인':''),course=+meta.pool===50?'LONG COURSE':'SHORT COURSE',name=relay()?(meta.legs[st.li]||`${st.li+1}번 주자`):(meta.name||'선수 이름'),sub=[relay()?`${st.li+1}번 주자 · ${KOR[st.lst]}`:'',meta.meet,meta.cat].filter(Boolean).join(' • ');
  c.font=F(700,22*S,SANS);const tw=c.measureText(title).width;c.font=F(600,20*S,SANS);const cw=c.measureText(course).width;
  c.font=F(800,52*S,SANS);const nw=c.measureText(name).width;c.font=F(600,24*S,MONO);const dw=c.measureText(meta.date||'').width;
  c.font=F(600,22*S,SANS);const mw=c.measureText(sub).width;
  const tlw=Math.min(Math.max(tw+cw+60*S,nw+dw+20*S,mw)+40*S,trx-2*pad);
- c.fillStyle='rgba(255,255,255,0.88)';rr(c,pad,y0,tlw,ch,16*S);c.fill();
+ c.fillStyle=BG;rr(c,pad,y0,tlw,ch,16*S);c.fill();
  c.save();rr(c,pad,y0,tlw,ch,16*S);c.clip();
  const x=pad+20*S,y=y0+20*S;
  c.fillStyle='#1d4ed8';rr(c,x,y,tw+24*S,36*S,8*S);c.fill();c.fillStyle='#fff';c.font=F(700,22*S,SANS);c.fillText(title,x+12*S,y+26*S);
@@ -293,7 +306,7 @@ function drawOverlay(c,W,H,t){
  c.restore();
  // 아래: 거리 바
  const cardH=130*S,gap=12*S,cy=H-pad-cardH-H*0.03,dH=86*S,dY=cy-gap-dH;
- c.fillStyle='rgba(255,255,255,0.9)';rr(c,pad,dY,W-2*pad,dH,14*S);c.fill();
+ c.fillStyle=BG;rr(c,pad,dY,W-2*pad,dH,14*S);c.fill();
  c.fillStyle='#334155';c.font=F(700,20*S,MONO);c.fillText('DISTANCE',pad+20*S,dY+32*S);
  const dt=st.d==null?'--.-':st.d.toFixed(1).padStart(4,'0');c.fillStyle='#0f172a';c.font=F(800,40*S,MONO);c.fillText(dt,pad+20*S,dY+74*S);
  const dtw=c.measureText(dt).width;c.fillStyle='#475569';c.font=F(600,20*S,MONO);c.fillText(` m / ${meta.dist}m`,pad+20*S+dtw,dY+74*S);
@@ -308,7 +321,7 @@ function drawOverlay(c,W,H,t){
  // 아래: 지표 카드 4개
  const w4=(W-2*pad-3*gap)/4;
  const cards=[['STROKES',String(st.n),'회'],['STROKE RATE',st.spm.toFixed(1),'SPM'],['DIST / STROKE',st.dps.toFixed(2),'m'],['SPEED / PACE',st.v==null?'--':st.v.toFixed(2),'m/s',fmtPace(st.v)]];
- cards.forEach((k,i)=>{const cx2=pad+i*(w4+gap);c.fillStyle='rgba(255,255,255,0.9)';rr(c,cx2,cy,w4,cardH,14*S);c.fill();
+ cards.forEach((k,i)=>{const cx2=pad+i*(w4+gap);c.fillStyle=BG;rr(c,cx2,cy,w4,cardH,14*S);c.fill();
   c.save();rr(c,cx2,cy,w4,cardH,14*S);c.clip();
   c.fillStyle='#334155';c.font=F(700,18*S,MONO);c.fillText(k[0],cx2+16*S,cy+30*S);
   c.fillStyle=i===3?'#2563eb':'#0f172a';c.font=F(800,46*S,MONO);c.fillText(k[1],cx2+16*S,cy+86*S);
@@ -319,7 +332,7 @@ function drawOverlay(c,W,H,t){
 
 /* ---------- 플레이어 ---------- */
 function load(f){if(!f)return;if(objUrl)URL.revokeObjectURL(objUrl);objUrl=URL.createObjectURL(f);video.src=objUrl;roi=null;samples=null;$('sensBox').hidden=true;$('autoMsg').textContent='';primed=false;pendT=null;marks=[];playFrom=null;$('toPlayFrom').disabled=true;renderMarks();
- $('empty').hidden=true;$('player').hidden=false;document.querySelector('.sub').hidden=true;$('out').hidden=true;buildWave(f)}
+ $('empty').hidden=true;$('player').hidden=false;document.querySelector('.sub').hidden=true;$('out').hidden=true;buildWave(f);restoreProj(f)}
 $('file').onchange=e=>load(e.target.files[0]);$('file2').onchange=e=>load(e.target.files[0]);
 video.addEventListener('loadedmetadata',()=>{ov.width=video.videoWidth;ov.height=video.videoHeight;place();video.playbackRate=+$('rate').value;prime()});
 let pendT=null,primed=false,priming=false,lastSeek=null,playTarget=null,startHint=null;
@@ -393,7 +406,7 @@ $('findGun').onclick=()=>{if(!peaks||exporting)return;const n=peaks.length;let m
  $('wmsg').textContent=`출발 신호 후보 ${(hit/100).toFixed(2)}s로 이동했어요. 소리·화면으로 확인하고 맞으면 '출발'을 누르세요. 아니면 한 번 더 누르면 다음 후보로 가요.`};
 /* ---------- 마크 ---------- */
 let seq=0;
-const NAMES={start:'출발',stroke:'스트로크',dist:'거리',finish:'터치',leg:'교대'},COLS={start:'#16a34a',stroke:'#f5c400',dist:'#1d6fe0',finish:'#e0453a',leg:'#7c3aed'};
+const NAMES={start:'출발',stroke:'스트로크',dist:'거리',finish:'터치',leg:'교대',rt:'발 떨어짐'},COLS={start:'#16a34a',stroke:'#f5c400',dist:'#1d6fe0',finish:'#e0453a',leg:'#7c3aed',rt:'#0891b2'};
 function addMark(type,m,btn){if(!video.videoWidth||exporting)return;const t=video.currentTime;
  if(type==='start'||type==='finish')marks=marks.filter(x=>x.type!==type);
  else if(marks.some(x=>x.type===type&&Math.abs(x.t-t)<0.02&&(type!=='dist'||x.m===m))){$('wmsg').textContent='같은 프레임에 이미 찍혀 있어요. 영상을 조금 넘긴 뒤 다시 탭하세요.';return}
@@ -403,7 +416,7 @@ const tap=(id,fn)=>{const el=$(id);el.addEventListener('pointerdown',e=>{if(e.bu
 tap('bStart',el=>addMark('start',0,el));
 tap('bFin',el=>addMark('finish',0,el));
 tap('bStroke',el=>addMark('stroke',0,el));
-tap('bDist',el=>addMark('dist',+$('distSel').value,el));
+tap('bDist',el=>addMark('dist',(relay()?legAt(video.currentTime)*legDist():0)+(+$('distSel').value),el));
 function addBo(el){if(!video.videoWidth||exporting)return;const t=video.currentTime,s=findT('start');
  if(s==null||t<=s){$('wmsg').textContent='출발을 먼저 찍어 주세요.';return}
  const P=+meta.pool;let wallM=0,wallT=s;for(const m of marks)if(((m.type==='dist'&&!m.bo&&m.m>0&&m.m%P===0)||m.type==='leg')&&m.t<t&&m.t>=wallT){wallM=m.m;wallT=m.t}
@@ -413,6 +426,11 @@ function addBo(el){if(!video.videoWidth||exporting)return;const t=video.currentT
  el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash')}
 tap('bBo',addBo);
 tap('bLeg',el=>addLeg(el));
+tap('bRt',el=>{if(!video.videoWidth||exporting)return;const t=video.currentTime,q=rtBase(t);
+ if(!q){$('wmsg').textContent='출발(또는 교대 터치)을 먼저 찍어 주세요.';return}
+ marks=marks.filter(m=>!(m.type==='rt'&&rtBase(m.t-1e-6)&&rtBase(m.t-1e-6).b===q.b));
+ marks.push({t,type:'rt',m:0});marks.sort((a,b)=>a.t-b.t);renderMarks();
+ $('wmsg').textContent=`${q.ex?'교대 반응':'스타트 반응'} ${(t-q.b).toFixed(2)}초`;el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash')});
 {let o='';for(let x=3;x<=15;x+=0.5)o+=`<option value="${x}"${x===10?' selected':''}>${x.toFixed(1)}m</option>`;$('boSel').innerHTML=o}
 tap('bUndo',()=>{if(!marks.length)return;let li=0;marks.forEach((m,i)=>{if((m.id||0)>=(marks[li].id||0))li=i});marks.splice(li,1);renderMarks()});
 function renderMarks(){
@@ -420,30 +438,31 @@ function renderMarks(){
  {let q=0;for(const x of marks)if(x.type==='leg')x.m=(++q)*legDist()}
  const s=findT('start');let k=0,lg=0;
  $('marks').innerHTML=marks.map((m,i)=>{if(m.type==='stroke')k++;if(m.type==='leg')lg++;
-  const lab=m.type==='stroke'?`스트로크 #${k}`:m.type==='leg'?`${lg}번→${lg+1}번 교대 (${m.m}m)`:m.type==='dist'?(m.bo?`브레이크아웃 ${m.x}m${m.wall?` (${m.wall}m 턴 후)`:''}`:`거리 ${m.m}m`):NAMES[m.type];
+  const lab=m.type==='stroke'?`스트로크 #${k}`:m.type==='rt'?(()=>{const q=rtBase(m.t-1e-6);return q?`발 떨어짐 (${q.ex?'교대':'반응'} ${(m.t-q.b>=0&&q.ex?'+':'')+(m.t-q.b).toFixed(2)}s)`:'발 떨어짐'})():m.type==='leg'?`${lg}번→${lg+1}번 교대 (${m.m}m)`:m.type==='dist'?(m.bo?`브레이크아웃 ${m.x}m${m.wall?` (${m.wall}m 턴 후)`:''}`:(relay()?`거리 ${m.m}m (${legAt(m.t)+1}번 주자 ${m.m-legAt(m.t)*legDist()}m)`:`거리 ${m.m}m`)):NAMES[m.type];
   const rel=s!=null&&m.type!=='start'?` <span style="color:var(--mute)">(+${(m.t-s).toFixed(2)})</span>`:'';
   return `<li><span data-i="${i}"><i class="tag" style="background:${m.auto?AUTO:COLS[m.type]}"></i>${lab}${m.auto?' (자동)':''} <span class="mono">${m.t.toFixed(3)}s</span>${rel}</span><button data-d="${i}" aria-label="삭제">✕</button></li>`}).join('');
- $('noMarks').hidden=marks.length>0;renderSum()}
+ $('noMarks').hidden=marks.length>0;renderSum();saveProj()}
 $('marks').onclick=e=>{const d=e.target.closest('[data-d]'),j=e.target.closest('[data-i]');
  if(d){marks.splice(+d.dataset.d,1);renderMarks()}else if(j&&!exporting){video.pause();setTime(marks[+j.dataset.i].t)}};
 function renderSum(){const f=findT('finish'),s=findT('start');const t=f!=null?f:(marks.length?marks[marks.length-1].t:0);const st=stats(t);
  const strokes=marks.filter(x=>x.type==='stroke'&&(s==null||x.t>=s)&&(f==null||x.t<=f));
  let avgSpm=0;if(strokes.length>=2&&strokes[strokes.length-1].t>strokes[0].t)avgSpm=60*(strokes.length-1)/(strokes[strokes.length-1].t-strokes[0].t);if(armMode())avgSpm/=2;
  const avgV=(s!=null&&f!=null&&f>s)?+meta.dist/(f-s):null;
- const bo=marks.find(m=>m.bo);
- const it=[[s!=null&&f!=null?fmtRace(f-s):'--','기록'],[bo?`${bo.x}m · ${(bo.t-bo.wt).toFixed(2)}s`:'--','브레이크아웃'],[strokes.length+'회','스트로크 수'],[avgSpm?avgSpm.toFixed(1):'--',armMode()?'평균 SPM (사이클)':'평균 SPM'],[avgV?avgV.toFixed(2)+' m/s':'--','평균 속도']];
+ const bo=marks.find(m=>m.bo),rt0=marks.find(m=>m.type==='rt'),rq=rt0&&rtBase(rt0.t-1e-6);
+ const it=[[s!=null&&f!=null?fmtRace(f-s):'--','기록'],[rq&&!rq.ex?(rt0.t-rq.b).toFixed(2)+'s':'--','스타트 반응'],[bo?`${bo.x}m · ${(bo.t-bo.wt).toFixed(2)}s`:'--','브레이크아웃'],[strokes.length+'회','스트로크 수'],[avgSpm?avgSpm.toFixed(1):'--',armMode()?'평균 SPM (사이클)':'평균 SPM'],[avgV?avgV.toFixed(2)+' m/s':'--','평균 속도']];
  $('sum').innerHTML=it.map(a=>`<div><b class="mono">${a[0]}</b><small>${a[1]}</small></div>`).join('');
  if(!relay()){$('legSum').innerHTML='';return}
  const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  let h='<table><thead><tr><th>주자</th><th>영법</th><th>구간</th><th>스트로크</th><th>SPM</th></tr></thead><tbody>';
  for(let i=0;i<4;i++){const L=legStat(i);h+=`<tr><td>${i+1}. ${esc(meta.legs[i]||'-')}</td><td>${KOR[legStroke(i)]}</td><td class="mono">${L&&L.time!=null?fmtRace(L.time):'--'}</td><td class="mono">${L?L.n:'--'}</td><td class="mono">${L&&L.spm?L.spm.toFixed(1):'--'}</td></tr>`}
- $('legSum').innerHTML=h+'</tbody></table>'}
+ const nl=legTs().length;if(nl<3)h+=`</tbody></table><p class="hint" style="color:#c2410c">교대 터치가 ${nl}개만 찍혀 있어요 (3개 필요). 교대 순간으로 이동해서 보라색 '교대 터치'를 누르면, 이미 찍은 스트로크가 주자별로 자동으로 다시 나뉘어요.</p>`;else h+='</tbody></table>';
+ $('legSum').innerHTML=h}
 
 /* ---------- 경기 정보 ---------- */
-function distOpts(){const D=+meta.dist,P=+meta.pool,o=[];for(let m=5;m<D;m+=5)o.push(m);
+function distOpts(){const D=relay()?legDist():+meta.dist,P=+meta.pool,o=[];for(let m=5;m<D;m+=5)o.push(m);
  $('distSel').innerHTML=o.map(m=>`<option value="${m}"${m===15?' selected':''}>${m}m${m%P===0?' (턴 벽)':''}</option>`).join('')}
 document.querySelectorAll('[data-k]').forEach(el=>{el.value=meta[el.dataset.k];
- el.addEventListener('input',()=>{const k=el.dataset.k;meta[k]=(k==='dist'||k==='pool')?+el.value:el.value;saveMeta();if(k==='dist'||k==='pool')distOpts();updCount();legPh();renderMarks()})});
+ el.addEventListener('input',()=>{const k=el.dataset.k;meta[k]=(k==='dist'||k==='pool')?+el.value:el.value;saveMeta();updCount();distOpts();legPh();renderMarks()})});
 function updCount(){const r=relay();$('countBox').hidden=!(r||meta.stroke==='FREESTYLE'||meta.stroke==='BACKSTROKE');
  $('nameBox').hidden=r;$('strokeBox').hidden=r;$('legBox').hidden=!r;$('bLeg').hidden=!r;document.querySelector('.pad').classList.toggle('relay',r);
  const ds=document.querySelector('[data-k=dist]'),vals=r?[100,200,400]:[25,50,100,200,400];
@@ -459,6 +478,19 @@ function addLeg(el){if(!video.videoWidth||exporting)return;const t=video.current
 updCount();
 distOpts();renderMarks();
 
+/* ---------- 임시저장 ---------- */
+function saveProj(){if(!curKey||restoring)return;clearTimeout(saveTimer);saveTimer=setTimeout(()=>{
+ try{const d={marks:marks.map(({id,...m})=>m),roi,meta,at:Date.now()};localStorage.setItem(curKey,JSON.stringify(d));
+  const n=new Date();$('saveState').textContent=`자동 임시저장됨 ${String(n.getHours()).padStart(2,'0')}:${String(n.getMinutes()).padStart(2,'0')}:${String(n.getSeconds()).padStart(2,'0')}`}
+ catch(e){$('saveState').textContent='이 화면에서는 임시저장이 안 돼요'}},400)}
+function syncForm(){document.querySelectorAll('[data-k]').forEach(el=>{if(meta[el.dataset.k]!=null)el.value=meta[el.dataset.k]});
+ document.querySelectorAll('[data-leg]').forEach(el=>el.value=meta.legs[+el.dataset.leg]||'');updCount();distOpts();legPh()}
+function restoreProj(f){curKey='swimProj:'+f.name+':'+f.size;let d=null;try{d=JSON.parse(localStorage.getItem(curKey)||'null')}catch(e){}
+ if(!d||!d.marks||!d.marks.length){$('saveState').textContent='새 작업이에요. 마크를 찍으면 자동으로 임시저장돼요.';return}
+ restoring=true;Object.assign(meta,d.meta||{});saveMeta();syncForm();marks=d.marks;roi=d.roi||null;renderMarks();restoring=false;
+ const dt=new Date(d.at);$('saveState').textContent=`이전 작업을 불러왔어요 (${dt.getMonth()+1}/${dt.getDate()} ${String(dt.getHours()).padStart(2,'0')}:${String(dt.getMinutes()).padStart(2,'0')} 저장분)`}
+$('bReset').onclick=()=>{if(!marks.length&&!roi)return;if($('bReset').dataset.c!=='1'){$('bReset').dataset.c='1';$('bReset').textContent='한 번 더 누르면 초기화';setTimeout(()=>{$('bReset').dataset.c='';$('bReset').textContent='작업 초기화'},3000);return}
+ $('bReset').dataset.c='';$('bReset').textContent='작업 초기화';marks=[];roi=null;samples=null;try{if(curKey)localStorage.removeItem(curKey)}catch(e){}renderMarks();$('saveState').textContent='작업을 초기화했어요.'};
 /* ---------- 단축키 ---------- */
 document.addEventListener('keydown',e=>{if(e.target.matches('input,select,textarea'))return;
  if(e.code==='Space'){e.preventDefault();togglePlay()}else if(e.key==='s'||e.key==='S')addMark('stroke',0,$('bStroke'));
