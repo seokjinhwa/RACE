@@ -99,6 +99,11 @@ button:disabled{opacity:.45;cursor:default}
     <select id="distSel" aria-label="거리 지점"></select>
     <button id="bDist">이 지점 거리 표시</button>
   </div>
+  <div class="dist">
+    <select id="boSel" aria-label="브레이크아웃 거리"></select>
+    <button id="bBo" style="border-color:#f97316;color:#c2410c;font-weight:700">브레이크아웃</button>
+  </div>
+  <p class="wmsg">브레이크아웃: 머리가 수면 위로 나오는 순간에 멈추고, 레인 로프 색(5m·15m 표시)을 보고 벽에서의 거리를 고른 뒤 누르세요. 턴 후 브레이크아웃은 턴 벽 거리 표시를 먼저 찍어 주세요.</p>
   <p class="wmsg">영상을 좌우로 밀면 조금씩 앞뒤로 움직이고, 짧게 누르면 재생/정지돼요.</p>
   <label class="pick" style="margin-top:10px;background:transparent;color:var(--blue);border:1px solid var(--line);font-weight:600">다른 영상<input id="file2" type="file" accept="video/*"></label>
 </div>
@@ -277,6 +282,7 @@ function drawOverlay(c,W,H,t){
  const step=D<=50?(D<=25?5:10):D<=100?25:50;c.font=F(600,18*S,MONO);c.textAlign='center';c.lineWidth=2*S;c.strokeStyle='#475569';c.fillStyle='#334155';
  for(let m=0;m<=D;m+=step){const tx=bx0+(bx1-bx0)*m/D;c.beginPath();c.moveTo(tx,by-16*S);c.lineTo(tx,by-6*S);c.stroke();c.fillText(m+'m',tx,by-22*S)}
  c.textAlign='left';
+ for(const m of marks)if(m.bo&&m.t<=t){const bx=bx0+(bx1-bx0)*m.m/D;c.fillStyle='#f97316';c.beginPath();c.moveTo(bx,by+8*S);c.lineTo(bx-7*S,by+18*S);c.lineTo(bx+7*S,by+18*S);c.closePath();c.fill();c.font=F(700,15*S,MONO);c.textAlign='center';c.fillText('BO '+m.x+'m',bx,by+33*S);c.textAlign='left'}
  c.fillStyle='#facc15';c.strokeStyle='#1e293b';c.lineWidth=3*S;c.beginPath();c.arc(bx0+(bx1-bx0)*pr,by,11*S,0,Math.PI*2);c.fill();c.stroke();
  // 아래: 지표 카드 4개
  const w4=(W-2*pad-3*gap)/4;
@@ -377,12 +383,21 @@ tap('bStart',el=>addMark('start',0,el));
 tap('bFin',el=>addMark('finish',0,el));
 tap('bStroke',el=>addMark('stroke',0,el));
 tap('bDist',el=>addMark('dist',+$('distSel').value,el));
+function addBo(el){if(!video.videoWidth||exporting)return;const t=video.currentTime,s=findT('start');
+ if(s==null||t<=s){$('wmsg').textContent='출발을 먼저 찍어 주세요.';return}
+ const P=+meta.pool;let wallM=0,wallT=s;for(const m of marks)if(m.type==='dist'&&!m.bo&&m.m>0&&m.m%P===0&&m.t<t&&m.t>=wallT){wallM=m.m;wallT=m.t}
+ const x=+$('boSel').value;marks=marks.filter(m=>!(m.bo&&m.wall===wallM));
+ marks.push({t,type:'dist',m:Math.min(+meta.dist,wallM+x),bo:true,x,wall:wallM,wt:wallT});marks.sort((a,b)=>a.t-b.t);renderMarks();
+ $('wmsg').textContent=`브레이크아웃 ${x}m, 벽에서 ${(t-wallT).toFixed(2)}초 (잠영 평균 ${(x/(t-wallT)).toFixed(2)} m/s)`;
+ el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash')}
+tap('bBo',addBo);
+{let o='';for(let x=3;x<=15;x+=0.5)o+=`<option value="${x}"${x===10?' selected':''}>${x.toFixed(1)}m</option>`;$('boSel').innerHTML=o}
 tap('bUndo',()=>{if(!marks.length)return;let li=0;marks.forEach((m,i)=>{if((m.id||0)>=(marks[li].id||0))li=i});marks.splice(li,1);renderMarks()});
 function renderMarks(){
  marks.forEach(m=>{if(m.id==null)m.id=++seq});
  const s=findT('start');let k=0;
  $('marks').innerHTML=marks.map((m,i)=>{if(m.type==='stroke')k++;
-  const lab=m.type==='stroke'?`스트로크 #${k}`:m.type==='dist'?`거리 ${m.m}m`:NAMES[m.type];
+  const lab=m.type==='stroke'?`스트로크 #${k}`:m.type==='dist'?(m.bo?`브레이크아웃 ${m.x}m${m.wall?` (${m.wall}m 턴 후)`:''}`:`거리 ${m.m}m`):NAMES[m.type];
   const rel=s!=null&&m.type!=='start'?` <span style="color:var(--mute)">(+${(m.t-s).toFixed(2)})</span>`:'';
   return `<li><span data-i="${i}"><i class="tag" style="background:${m.auto?AUTO:COLS[m.type]}"></i>${lab}${m.auto?' (자동)':''} <span class="mono">${m.t.toFixed(3)}s</span>${rel}</span><button data-d="${i}" aria-label="삭제">✕</button></li>`}).join('');
  $('noMarks').hidden=marks.length>0;renderSum()}
@@ -392,7 +407,8 @@ function renderSum(){const f=findT('finish'),s=findT('start');const t=f!=null?f:
  const strokes=marks.filter(x=>x.type==='stroke'&&(s==null||x.t>=s)&&(f==null||x.t<=f));
  let avgSpm=0;if(strokes.length>=2&&strokes[strokes.length-1].t>strokes[0].t)avgSpm=60*(strokes.length-1)/(strokes[strokes.length-1].t-strokes[0].t);if(armMode())avgSpm/=2;
  const avgV=(s!=null&&f!=null&&f>s)?+meta.dist/(f-s):null;
- const it=[[s!=null&&f!=null?fmtRace(f-s):'--','기록'],[strokes.length+'회','스트로크 수'],[avgSpm?avgSpm.toFixed(1):'--',armMode()?'평균 SPM (사이클)':'평균 SPM'],[avgV?avgV.toFixed(2)+' m/s':'--','평균 속도']];
+ const bo=marks.find(m=>m.bo);
+ const it=[[s!=null&&f!=null?fmtRace(f-s):'--','기록'],[bo?`${bo.x}m · ${(bo.t-bo.wt).toFixed(2)}s`:'--','브레이크아웃'],[strokes.length+'회','스트로크 수'],[avgSpm?avgSpm.toFixed(1):'--',armMode()?'평균 SPM (사이클)':'평균 SPM'],[avgV?avgV.toFixed(2)+' m/s':'--','평균 속도']];
  $('sum').innerHTML=it.map(a=>`<div><b class="mono">${a[0]}</b><small>${a[1]}</small></div>`).join('')}
 
 /* ---------- 경기 정보 ---------- */
