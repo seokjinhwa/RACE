@@ -81,6 +81,7 @@ button:disabled{opacity:.45;cursor:default}
   <div class="pad">
     <button class="start" id="bStart">출발</button>
     <button id="bUndo">되돌리기</button>
+    <button class="leg" id="bLeg" hidden>교대 터치</button>
     <button class="fin" id="bFin">터치(골인)</button>
     <button class="stroke" id="bStroke">스트로크</button>
   </div>
@@ -110,6 +111,10 @@ button:disabled{opacity:.45;cursor:default}
 
 <style>
 .pad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
+.pad.relay{grid-template-columns:repeat(4,minmax(0,1fr))}
+.pad .leg{background:#7c3aed;color:#fff;border-color:transparent}
+.legs{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#legSum table{width:100%;border-collapse:collapse;font-size:14px;margin-bottom:10px}#legSum th,#legSum td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}#legSum th:first-child,#legSum td:first-child{text-align:left;white-space:normal}
 .pad button{min-height:50px;font-weight:700}
 .pad .stroke{grid-column:1/-1;min-height:76px;font-size:22px;background:var(--yel);color:#1a1400;border-color:transparent}
 .pad .start{background:var(--grn);color:#fff;border-color:transparent}
@@ -165,6 +170,7 @@ button:disabled{opacity:.45;cursor:default}
 <div class="box">
   <h2>기록 요약 · 마크 목록</h2>
   <div class="sum" id="sum"></div>
+  <div id="legSum"></div>
   <ul class="marks" id="marks"></ul>
   <p class="hint" id="noMarks">아직 마크가 없어요. 출발부터 찍어 주세요.</p>
 </div>
@@ -178,10 +184,12 @@ button:disabled{opacity:.45;cursor:default}
 <div class="box">
   <h2>경기 정보 (오버레이 표시용)</h2>
   <div class="form">
-    <label>선수 이름<input data-k="name" placeholder="홍길동"></label>
+    <label>경기 형태<select data-k="mode"><option value="ind">개인</option><option value="free">계영 (4명 자유형)</option><option value="medley">혼계영 (배·평·접·자)</option></select></label>
+    <label id="nameBox">선수 이름<input data-k="name" placeholder="홍길동"></label>
+    <div class="legs" id="legBox" hidden><label>1번 주자<input data-leg="0"></label><label>2번 주자<input data-leg="1"></label><label>3번 주자<input data-leg="2"></label><label>4번 주자<input data-leg="3"></label></div>
     <label>날짜<input data-k="date" placeholder="2026.11.29"></label>
-    <label>종목<select data-k="stroke"><option>BUTTERFLY</option><option>FREESTYLE</option><option>BACKSTROKE</option><option>BREASTSTROKE</option><option>IM</option></select></label>
-    <label>거리<select data-k="dist"><option value="25">25m</option><option value="50" selected>50m</option><option value="100">100m</option><option value="200">200m</option></select></label>
+    <label id="strokeBox">종목<select data-k="stroke"><option>BUTTERFLY</option><option>FREESTYLE</option><option>BACKSTROKE</option><option>BREASTSTROKE</option><option>IM</option></select></label>
+    <label>거리<select data-k="dist"><option value="25">25m</option><option value="50" selected>50m</option><option value="100">100m</option><option value="200">200m</option><option value="400">400m</option></select></label>
     <label>풀 길이<select data-k="pool"><option value="50">50m (롱코스)</option><option value="25">25m (숏코스)</option></select></label>
     <label id="countBox">자유형·배영 카운트<select data-k="count"><option value="arm">한 팔마다 탭 (SPM·DPS는 사이클로 환산)</option><option value="cycle">사이클마다 탭 (오른손만)</option></select></label>
     <label>레인<input data-k="lane" inputmode="numeric" placeholder="4"></label>
@@ -209,15 +217,25 @@ button:disabled{opacity:.45;cursor:default}
 const $=id=>document.getElementById(id);
 const video=$('video'),ov=$('ov'),octx=ov.getContext('2d');
 let marks=[],fps=30,exporting=false,cancel=false,outBlob=null,objUrl=null;
-const meta={name:'',date:'',stroke:'BUTTERFLY',dist:50,pool:50,lane:'',meet:'',cat:'',count:'arm'};
-const armMode=()=>meta.count!=='cycle'&&(meta.stroke==='FREESTYLE'||meta.stroke==='BACKSTROKE');
+const meta={name:'',date:'',stroke:'BUTTERFLY',dist:50,pool:50,lane:'',meet:'',cat:'',count:'arm',mode:'ind',legs:['','','','']};
+const armMode=(st=meta.stroke)=>meta.count!=='cycle'&&(st==='FREESTYLE'||st==='BACKSTROKE');
+const KOR={BUTTERFLY:'접영',BACKSTROKE:'배영',BREASTSTROKE:'평영',FREESTYLE:'자유형',IM:'개인혼영'},MED=['BACKSTROKE','BREASTSTROKE','BUTTERFLY','FREESTYLE'];
+const relay=()=>meta.mode==='free'||meta.mode==='medley';
+const legDist=()=>+meta.dist/4;
+const legStroke=i=>meta.mode==='medley'?MED[i]:meta.mode==='free'?'FREESTYLE':meta.stroke;
+const legTs=()=>marks.filter(x=>x.type==='leg').map(x=>x.t);
+function legAt(t){const L=legTs();let i=0;while(i<L.length&&L[i]<=t)i++;return Math.min(i,3)}
+function legBounds(i){const s=findT('start'),f=findT('finish'),L=legTs();return[i===0?s:(L[i-1]!=null?L[i-1]:null),i<L.length?L[i]:(i===3?f:null)]}
+function legStat(i){const[a,b]=legBounds(i);if(a==null)return null;const st=marks.filter(x=>x.type==='stroke'&&x.t>=a&&(b==null||x.t<=b));
+ let spm=0;if(st.length>=2&&st[st.length-1].t>st[0].t){spm=60*(st.length-1)/(st[st.length-1].t-st[0].t);if(armMode(legStroke(i)))spm/=2}
+ return{time:b!=null?b-a:null,n:st.length,spm}}
 try{Object.assign(meta,JSON.parse(localStorage.getItem('swimMeta')||'{}'))}catch(e){}
 const saveMeta=()=>{try{localStorage.setItem('swimMeta',JSON.stringify(meta))}catch(e){}};
 
 /* ---------- 계산 ---------- */
 const findT=type=>{const m=marks.find(x=>x.type===type);return m?m.t:null};
 function distPts(){const s=findT('start');if(s==null)return[];const p=[{t:s,m:0}];
- for(const x of marks)if(x.type==='dist'&&x.t>s)p.push({t:x.t,m:x.m});
+ for(const x of marks)if((x.type==='dist'||x.type==='leg')&&x.t>s)p.push({t:x.t,m:x.m});
  const f=findT('finish');if(f!=null&&f>s)p.push({t:f,m:+meta.dist});
  return p.sort((a,b)=>a.t-b.t)}
 function seg(t){const p=distPts();if(p.length<2)return null;
@@ -227,15 +245,17 @@ function stats(t){
  const s=findT('start'),f=findT('finish');const te=(f!=null&&t>f)?f:t;
  const started=s!=null&&t>=s,finished=f!=null&&s!=null&&t>=f;
  const race=started?te-s:0;
- const st=marks.filter(x=>x.type==='stroke'&&(s==null||x.t>=s)&&x.t<=te);
+ const li=relay()?legAt(te):0,lst=legStroke(li),am=armMode(lst);let ls=s;if(relay()&&started){const lb=legBounds(li)[0];if(lb!=null)ls=lb}
+ const legTime=started?te-ls:0;
+ const st=marks.filter(x=>x.type==='stroke'&&(ls==null||x.t>=ls)&&x.t<=te);
  const n=st.length;let spm=0;
- if(n>=2){const k=Math.min(armMode()?4:3,n-1);const dd=st[n-1].t-st[n-1-k].t;spm=dd>0?60/(dd/k):0;if(armMode())spm/=2}
+ if(n>=2){const k=Math.min(am?4:3,n-1);const dd=st[n-1].t-st[n-1-k].t;spm=dd>0?60/(dd/k):0;if(am)spm/=2}
  let d=0,v=0;
  if(started){const sg=seg(te);
   if(sg){const[a,b]=sg;v=(b.m-a.m)/(b.t-a.t);d=Math.max(0,Math.min(+meta.dist,a.m+v*(te-a.t)))}
   else{d=null;v=null}}
  const dps=(spm>0&&v)?v*60/spm:0;
- return{race,started,finished,running:started&&!finished,n,spm,d,v,dps}}
+ return{race,started,finished,running:started&&!finished,n,spm,d,v,dps,li,lst,legTime}}
 const fmtRace=x=>{if(x<60)return x.toFixed(2).padStart(5,'0');const m=Math.floor(x/60);return m+':'+(x-m*60).toFixed(2).padStart(5,'0')};
 const fmtPace=v=>{if(!v)return'-:--.-/100m';const p=100/v,m=Math.floor(p/60);return m+':'+(p-m*60).toFixed(1).padStart(4,'0')+'/100m'};
 
@@ -254,9 +274,10 @@ function drawOverlay(c,W,H,t){
  const stt=st.finished?'FINAL':st.running?'LIVE':'READY',sc=st.finished?'#1d4ed8':st.running?'#16a34a':'#64748b';
  c.font=F(700,18*S,MONO);const sw=c.measureText(stt).width+20*S;
  c.fillStyle=sc;rr(c,trx+trw-20*S-sw,y0+18*S,sw,32*S,6*S);c.fill();c.fillStyle='#fff';c.fillText(stt,trx+trw-10*S-sw,y0+40*S);
- c.fillStyle='#0f172a';c.font=F(800,88*S,MONO);c.textAlign='right';c.fillText(fmtRace(st.race),trx+trw-20*S,y0+ch-28*S);c.textAlign='left';
+ if(relay()){c.fillStyle='#7c3aed';c.font=F(700,22*S,MONO);c.fillText(`LEG ${st.li+1}  ${fmtRace(st.legTime)}`,trx+20*S,y0+76*S)}
+ c.fillStyle='#0f172a';c.font=F(800,(relay()?72:88)*S,MONO);c.textAlign='right';c.fillText(fmtRace(st.race),trx+trw-20*S,y0+ch-26*S);c.textAlign='left';
  // 왼쪽 위: 선수 정보
- const title=`${meta.dist}M ${meta.stroke}${meta.lane?' • '+meta.lane+'번레인':''}`,course=+meta.pool===50?'LONG COURSE':'SHORT COURSE',name=meta.name||'선수 이름',sub=[meta.meet,meta.cat].filter(Boolean).join(' • ');
+ const title=(relay()?`4×${legDist()}M ${meta.mode==='medley'?'MEDLEY':'FREESTYLE'} RELAY`:`${meta.dist}M ${meta.stroke}`)+(meta.lane?' • '+meta.lane+'번레인':''),course=+meta.pool===50?'LONG COURSE':'SHORT COURSE',name=relay()?(meta.legs[st.li]||`${st.li+1}번 주자`):(meta.name||'선수 이름'),sub=[relay()?`${st.li+1}번 주자 · ${KOR[st.lst]}`:'',meta.meet,meta.cat].filter(Boolean).join(' • ');
  c.font=F(700,22*S,SANS);const tw=c.measureText(title).width;c.font=F(600,20*S,SANS);const cw=c.measureText(course).width;
  c.font=F(800,52*S,SANS);const nw=c.measureText(name).width;c.font=F(600,24*S,MONO);const dw=c.measureText(meta.date||'').width;
  c.font=F(600,22*S,SANS);const mw=c.measureText(sub).width;
@@ -372,7 +393,7 @@ $('findGun').onclick=()=>{if(!peaks||exporting)return;const n=peaks.length;let m
  $('wmsg').textContent=`출발 신호 후보 ${(hit/100).toFixed(2)}s로 이동했어요. 소리·화면으로 확인하고 맞으면 '출발'을 누르세요. 아니면 한 번 더 누르면 다음 후보로 가요.`};
 /* ---------- 마크 ---------- */
 let seq=0;
-const NAMES={start:'출발',stroke:'스트로크',dist:'거리',finish:'터치'},COLS={start:'#16a34a',stroke:'#f5c400',dist:'#1d6fe0',finish:'#e0453a'};
+const NAMES={start:'출발',stroke:'스트로크',dist:'거리',finish:'터치',leg:'교대'},COLS={start:'#16a34a',stroke:'#f5c400',dist:'#1d6fe0',finish:'#e0453a',leg:'#7c3aed'};
 function addMark(type,m,btn){if(!video.videoWidth||exporting)return;const t=video.currentTime;
  if(type==='start'||type==='finish')marks=marks.filter(x=>x.type!==type);
  else if(marks.some(x=>x.type===type&&Math.abs(x.t-t)<0.02&&(type!=='dist'||x.m===m))){$('wmsg').textContent='같은 프레임에 이미 찍혀 있어요. 영상을 조금 넘긴 뒤 다시 탭하세요.';return}
@@ -385,19 +406,21 @@ tap('bStroke',el=>addMark('stroke',0,el));
 tap('bDist',el=>addMark('dist',+$('distSel').value,el));
 function addBo(el){if(!video.videoWidth||exporting)return;const t=video.currentTime,s=findT('start');
  if(s==null||t<=s){$('wmsg').textContent='출발을 먼저 찍어 주세요.';return}
- const P=+meta.pool;let wallM=0,wallT=s;for(const m of marks)if(m.type==='dist'&&!m.bo&&m.m>0&&m.m%P===0&&m.t<t&&m.t>=wallT){wallM=m.m;wallT=m.t}
+ const P=+meta.pool;let wallM=0,wallT=s;for(const m of marks)if(((m.type==='dist'&&!m.bo&&m.m>0&&m.m%P===0)||m.type==='leg')&&m.t<t&&m.t>=wallT){wallM=m.m;wallT=m.t}
  const x=+$('boSel').value;marks=marks.filter(m=>!(m.bo&&m.wall===wallM));
  marks.push({t,type:'dist',m:Math.min(+meta.dist,wallM+x),bo:true,x,wall:wallM,wt:wallT});marks.sort((a,b)=>a.t-b.t);renderMarks();
  $('wmsg').textContent=`브레이크아웃 ${x}m, 벽에서 ${(t-wallT).toFixed(2)}초 (잠영 평균 ${(x/(t-wallT)).toFixed(2)} m/s)`;
  el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash')}
 tap('bBo',addBo);
+tap('bLeg',el=>addLeg(el));
 {let o='';for(let x=3;x<=15;x+=0.5)o+=`<option value="${x}"${x===10?' selected':''}>${x.toFixed(1)}m</option>`;$('boSel').innerHTML=o}
 tap('bUndo',()=>{if(!marks.length)return;let li=0;marks.forEach((m,i)=>{if((m.id||0)>=(marks[li].id||0))li=i});marks.splice(li,1);renderMarks()});
 function renderMarks(){
  marks.forEach(m=>{if(m.id==null)m.id=++seq});
- const s=findT('start');let k=0;
- $('marks').innerHTML=marks.map((m,i)=>{if(m.type==='stroke')k++;
-  const lab=m.type==='stroke'?`스트로크 #${k}`:m.type==='dist'?(m.bo?`브레이크아웃 ${m.x}m${m.wall?` (${m.wall}m 턴 후)`:''}`:`거리 ${m.m}m`):NAMES[m.type];
+ {let q=0;for(const x of marks)if(x.type==='leg')x.m=(++q)*legDist()}
+ const s=findT('start');let k=0,lg=0;
+ $('marks').innerHTML=marks.map((m,i)=>{if(m.type==='stroke')k++;if(m.type==='leg')lg++;
+  const lab=m.type==='stroke'?`스트로크 #${k}`:m.type==='leg'?`${lg}번→${lg+1}번 교대 (${m.m}m)`:m.type==='dist'?(m.bo?`브레이크아웃 ${m.x}m${m.wall?` (${m.wall}m 턴 후)`:''}`:`거리 ${m.m}m`):NAMES[m.type];
   const rel=s!=null&&m.type!=='start'?` <span style="color:var(--mute)">(+${(m.t-s).toFixed(2)})</span>`:'';
   return `<li><span data-i="${i}"><i class="tag" style="background:${m.auto?AUTO:COLS[m.type]}"></i>${lab}${m.auto?' (자동)':''} <span class="mono">${m.t.toFixed(3)}s</span>${rel}</span><button data-d="${i}" aria-label="삭제">✕</button></li>`}).join('');
  $('noMarks').hidden=marks.length>0;renderSum()}
@@ -409,14 +432,30 @@ function renderSum(){const f=findT('finish'),s=findT('start');const t=f!=null?f:
  const avgV=(s!=null&&f!=null&&f>s)?+meta.dist/(f-s):null;
  const bo=marks.find(m=>m.bo);
  const it=[[s!=null&&f!=null?fmtRace(f-s):'--','기록'],[bo?`${bo.x}m · ${(bo.t-bo.wt).toFixed(2)}s`:'--','브레이크아웃'],[strokes.length+'회','스트로크 수'],[avgSpm?avgSpm.toFixed(1):'--',armMode()?'평균 SPM (사이클)':'평균 SPM'],[avgV?avgV.toFixed(2)+' m/s':'--','평균 속도']];
- $('sum').innerHTML=it.map(a=>`<div><b class="mono">${a[0]}</b><small>${a[1]}</small></div>`).join('')}
+ $('sum').innerHTML=it.map(a=>`<div><b class="mono">${a[0]}</b><small>${a[1]}</small></div>`).join('');
+ if(!relay()){$('legSum').innerHTML='';return}
+ const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ let h='<table><thead><tr><th>주자</th><th>영법</th><th>구간</th><th>스트로크</th><th>SPM</th></tr></thead><tbody>';
+ for(let i=0;i<4;i++){const L=legStat(i);h+=`<tr><td>${i+1}. ${esc(meta.legs[i]||'-')}</td><td>${KOR[legStroke(i)]}</td><td class="mono">${L&&L.time!=null?fmtRace(L.time):'--'}</td><td class="mono">${L?L.n:'--'}</td><td class="mono">${L&&L.spm?L.spm.toFixed(1):'--'}</td></tr>`}
+ $('legSum').innerHTML=h+'</tbody></table>'}
 
 /* ---------- 경기 정보 ---------- */
 function distOpts(){const D=+meta.dist,P=+meta.pool,o=[];for(let m=5;m<D;m+=5)o.push(m);
  $('distSel').innerHTML=o.map(m=>`<option value="${m}"${m===15?' selected':''}>${m}m${m%P===0?' (턴 벽)':''}</option>`).join('')}
 document.querySelectorAll('[data-k]').forEach(el=>{el.value=meta[el.dataset.k];
- el.addEventListener('input',()=>{const k=el.dataset.k;meta[k]=(k==='dist'||k==='pool')?+el.value:el.value;saveMeta();if(k==='dist'||k==='pool')distOpts();updCount();renderSum()})});
-function updCount(){$('countBox').hidden=!(meta.stroke==='FREESTYLE'||meta.stroke==='BACKSTROKE')}
+ el.addEventListener('input',()=>{const k=el.dataset.k;meta[k]=(k==='dist'||k==='pool')?+el.value:el.value;saveMeta();if(k==='dist'||k==='pool')distOpts();updCount();legPh();renderMarks()})});
+function updCount(){const r=relay();$('countBox').hidden=!(r||meta.stroke==='FREESTYLE'||meta.stroke==='BACKSTROKE');
+ $('nameBox').hidden=r;$('strokeBox').hidden=r;$('legBox').hidden=!r;$('bLeg').hidden=!r;document.querySelector('.pad').classList.toggle('relay',r);
+ const ds=document.querySelector('[data-k=dist]'),vals=r?[100,200,400]:[25,50,100,200,400];
+ if(!vals.includes(+meta.dist)){meta.dist=r?200:50;saveMeta();distOpts()}
+ ds.innerHTML=vals.map(v=>`<option value="${v}">${r?`4×${v/4}m`:v+'m'}</option>`).join('');ds.value=meta.dist}
+document.querySelectorAll('[data-leg]').forEach(el=>{el.value=meta.legs[+el.dataset.leg]||'';el.placeholder=`${KOR[legStroke(+el.dataset.leg)]}`;
+ el.addEventListener('input',()=>{meta.legs[+el.dataset.leg]=el.value;saveMeta();renderSum()})});
+const legPh=()=>document.querySelectorAll('[data-leg]').forEach(el=>el.placeholder=`${KOR[legStroke(+el.dataset.leg)]}`);
+function addLeg(el){if(!video.videoWidth||exporting)return;const t=video.currentTime,s=findT('start');
+ if(s==null||t<=s){$('wmsg').textContent='출발을 먼저 찍어 주세요.';return}
+ if(legTs().length>=3){$('wmsg').textContent='교대는 3번까지예요. 마지막 주자는 터치(골인)를 누르세요.';return}
+ marks.push({t,type:'leg',m:0});marks.sort((a,b)=>a.t-b.t);renderMarks();el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash')}
 updCount();
 distOpts();renderMarks();
 
