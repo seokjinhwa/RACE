@@ -233,6 +233,7 @@ button.press{filter:brightness(.85)}
 <div class="box">
   <h2>오버레이 영상 저장</h2>
   <p class="hint" style="margin-top:0">출발 2초 전부터 터치 3초 후까지 1배속으로 재생하며 녹화해요. 녹화 중에는 화면을 끄거나 다른 앱으로 넘어가지 마세요. 소리도 같이 저장돼요. 4K 영상은 1080p로 줄여서 저장하고, 소리도 같이 저장돼요.</p>
+  <label style="display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute);margin-top:8px">저장 화질<select id="qSel" style="min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px"><option value="std">표준 (1080p · 30fps · 파일 작음)</option><option value="high">고화질 (1080p · 60fps · 추천)</option><option value="max">원본 해상도 (4K 원본이면 4K · 60fps · 파일 큼)</option></select></label>
   <div class="bar"><button id="bExp" style="background:var(--blue);color:#fff;border-color:transparent;font-weight:700">영상 만들기</button><button id="bCancel" hidden>중지</button><span class="t" id="expMsg"></span></div>
   <div class="prog"><i id="progI"></i></div>
   <div id="out" hidden><video id="outV" controls playsinline></video><div class="bar"><button id="bSave" style="font-weight:700">파일로 저장</button><span class="t" id="saveMsg"></span></div></div>
@@ -313,19 +314,19 @@ function drawOverlay(c,W,H,t){
  // 오른쪽 위: RACE TIME
  const trw=Math.min(380*S,W*0.4),trx=W-pad-trw;
  const A=Math.max(0.1,Math.min(1,+meta.alpha||0.9)),BG=`rgba(255,255,255,${A})`;
- const gdf=ghostDiff(st),rtm=lastRt(t),bom=lastBo(t),kn=kickNow(t),ex=(gdf!=null?1:0)+(rtm?1:0)+(bom?1:0)+(kn?1:0),ch2=ch+ex*36*S+(bom?14*S:0);
+ const gdf=ghostDiff(st),rtm=lastRt(t),bom=lastBo(t),kn=kickNow(t),ex=(gdf!=null?1:0)+(rtm?1:0)+(bom?1:0)+(kn?1:0),ch2=ch+ex*42*S+(bom?20*S:0);
  c.fillStyle=BG;rr(c,trx,y0,trw,ch2,16*S);c.fill();
  c.fillStyle='#334155';c.font=F(700,22*S,MONO);c.fillText(relay()?`LEG ${st.li+1} TIME`:'RACE TIME',trx+20*S,y0+42*S);
  const stt=st.finished?'FINAL':st.running?'LIVE':'READY',sc=st.finished?'#1d4ed8':st.running?'#16a34a':'#64748b';
  c.font=F(700,18*S,MONO);const sw=c.measureText(stt).width+20*S;
  c.fillStyle=sc;rr(c,trx+trw-20*S-sw,y0+18*S,sw,32*S,6*S);c.fill();c.fillStyle='#fff';c.fillText(stt,trx+trw-10*S-sw,y0+40*S);
  if(relay()){c.fillStyle='#7c3aed';c.font=F(700,22*S,MONO);c.fillText(`TOTAL ${fmtRace(st.race)}`,trx+20*S,y0+76*S)}
- c.fillStyle='#0f172a';c.font=F(800,(relay()?72:88)*S,MONO);c.textAlign='right';c.fillText(fmtRace(relay()?st.legTime:st.race),trx+trw-20*S,y0+ch-26*S);c.textAlign='left';
- {let ly=y0+ch+8*S;c.font=F(700,22*S,MONO);
-  if(gdf!=null){c.fillStyle=gdf>0?'#dc2626':'#16a34a';c.font=F(800,24*S,MONO);c.fillText(`vs ${meta.ghost.label||'PB'} ${gdf>0?'+':''}${gdf.toFixed(2)}s`,trx+20*S,ly);c.font=F(700,22*S,MONO);ly+=36*S}
-  if(rtm){c.fillStyle='#0e7490';c.fillText(`${rtm.ex?'EXCH':'REACTION'} ${rtm.ex&&rtm.v>=0?'+':''}${rtm.v.toFixed(2)}s`,trx+20*S,ly);ly+=36*S}
-  if(bom){ly+=4*S;c.fillStyle='#ea580c';rr(c,trx+14*S,ly-30*S,trw-28*S,42*S,8*S);c.fill();c.fillStyle='#fff';c.font=F(800,26*S,MONO);
-   c.fillText(`BO ${bom.x}m`,trx+24*S,ly);c.textAlign='right';c.fillText(`${(bom.t-bom.wt).toFixed(2)}s`,trx+trw-24*S,ly);c.textAlign='left';c.font=F(700,22*S,MONO);ly+=46*S}
+ c.fillStyle='#0f172a';c.font=F(800,(relay()?58:70)*S,MONO);c.textAlign='right';c.fillText(fmtRace(relay()?st.legTime:st.race),trx+trw-20*S,y0+ch-26*S);c.textAlign='left';
+ {let ly=y0+ch+12*S;c.font=F(800,26*S,MONO);
+  if(gdf!=null){c.fillStyle=gdf>0?'#dc2626':'#16a34a';c.font=F(800,28*S,MONO);c.fillText(`vs ${meta.ghost.label||'PB'} ${gdf>0?'+':''}${gdf.toFixed(2)}s`,trx+20*S,ly);c.font=F(800,26*S,MONO);ly+=42*S}
+  if(rtm){c.fillStyle='#0e7490';c.fillText(`${rtm.ex?'EXCH':'REACTION'} ${rtm.ex&&rtm.v>=0?'+':''}${rtm.v.toFixed(2)}s`,trx+20*S,ly);ly+=42*S}
+  if(bom){ly+=6*S;c.fillStyle='#ea580c';rr(c,trx+14*S,ly-34*S,trw-28*S,48*S,8*S);c.fill();c.fillStyle='#fff';c.font=F(800,30*S,MONO);
+   c.fillText(`BO ${bom.x}m`,trx+24*S,ly);c.textAlign='right';c.fillText(`${(bom.t-bom.wt).toFixed(2)}s`,trx+trw-24*S,ly);c.textAlign='left';c.font=F(800,26*S,MONO);ly+=54*S}
   if(kn){c.fillStyle='#0f766e';c.fillText(`DOLPHIN KICK ${kn}`,trx+20*S,ly)}}
  // 왼쪽 위: 선수 정보
  const title=(relay()?`4×${legDist()}M ${meta.mode==='medley'?'MEDLEY':'FREESTYLE'} RELAY`:`${meta.dist}M ${meta.stroke}`)+(meta.lane?' • '+meta.lane+'번레인':''),course=+meta.pool===50?'LONG COURSE':'SHORT COURSE',name=relay()?(meta.legs[st.li]||`${st.li+1}번 주자`):(meta.name||'선수 이름'),sub=[relay()?`${st.li+1}번 주자 · ${KOR[st.lst]}`:'',meta.meet,meta.cat].filter(Boolean).join(' • ');
@@ -662,17 +663,19 @@ $('bAuto').onclick=async()=>{
 /* ---------- 내보내기 ---------- */
 const seekTo=t=>new Promise(r=>{pendT=null;const h=()=>{video.removeEventListener('seeked',h);r()};video.addEventListener('seeked',h);video.currentTime=t});
 $('bCancel').onclick=()=>cancel=true;
+$('qSel').value=meta.q||'high';$('qSel').onchange=e=>{meta.q=e.target.value;saveMeta()};
 $('bExp').onclick=async()=>{
  if(!video.videoWidth){$('expMsg').textContent='먼저 영상을 불러오세요';return}
  const c=document.createElement('canvas');
  if(!window.MediaRecorder||!c.captureStream){$('expMsg').textContent='이 브라우저는 녹화를 지원하지 않아요 (최신 Safari·Chrome 필요)';return}
  const s=findT('start'),f=findT('finish');const t0=s!=null?Math.max(0,s-2):0,t1=f!=null?Math.min(video.duration,f+3):video.duration;
- const k=Math.min(1,1920/Math.max(video.videoWidth,video.videoHeight));const W=c.width=Math.round(video.videoWidth*k/2)*2,H=c.height=Math.round(video.videoHeight*k/2)*2,cx=c.getContext('2d');
+ const Q={std:{lim:1920,br:10e6,fps:30},high:{lim:1920,br:20e6,fps:60},max:{lim:1e5,br:40e6,fps:60}}[meta.q||'high']||{lim:1920,br:20e6,fps:60};
+ const k=Math.min(1,Q.lim/Math.max(video.videoWidth,video.videoHeight));const W=c.width=Math.round(video.videoWidth*k/2)*2,H=c.height=Math.round(video.videoHeight*k/2)*2,cx=c.getContext('2d');
  const ag=audioGraph();
  const mimes=ag?['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm']:['video/mp4;codecs=avc1.42E01E','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'];
  const mime=mimes.find(m=>MediaRecorder.isTypeSupported(m))||'';
- const stream=c.captureStream(30);if(ag)for(const tr of ag.dest.stream.getAudioTracks())stream.addTrack(tr);
- let rec;try{rec=new MediaRecorder(stream,mime?{mimeType:mime,videoBitsPerSecond:8e6,audioBitsPerSecond:128000}:{})}catch(e){$('expMsg').textContent='녹화를 시작할 수 없어요';return}
+ const stream=c.captureStream(Q.fps);if(ag)for(const tr of ag.dest.stream.getAudioTracks())stream.addTrack(tr);
+ let rec;try{rec=new MediaRecorder(stream,mime?{mimeType:mime,videoBitsPerSecond:Q.br,audioBitsPerSecond:160000}:{})}catch(e){$('expMsg').textContent='녹화를 시작할 수 없어요';return}
  const chunks=[];rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
  exporting=true;cancel=false;$('bExp').disabled=true;$('bCancel').hidden=false;$('out').hidden=true;$('expMsg').textContent='녹화 중…';
  const wasMuted=video.muted;let withSound=!!ag;
