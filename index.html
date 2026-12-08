@@ -259,7 +259,8 @@ function rtBase(t){let b=null,ex=false;for(const m of marks){if(m.t>t)break;if(m
 function lastRt(t){let r=null;for(const m of marks)if(m.type==='rt'&&m.t<=t){const q=rtBase(m.t-1e-6);if(q)r={v:m.t-q.b,ex:q.ex}}return r}
 function normMarks(){const R=relay(),LD=legDist(),D=+meta.dist,P=+meta.pool;
  for(const m of marks)if(m.type==='dist'&&!m.bo){const base=R?legAt(m.t)*LD:0;
-  if(m.rel==null){if(!R)m.rel=m.m;else if(m.m>=base&&m.m<base+LD)m.rel=m.m-base;else if(m.m<LD)m.rel=m.m;else m.rel=m.m-base}
+  if(m.rel==null){if(!R)m.rel=m.m;else if(m.m>=base&&m.m<base+LD)m.rel=m.m-base;else m.rel=((m.m%LD)+LD)%LD}
+  if(R&&(m.rel>=LD||m.rel<0))m.rel=((m.rel%LD)+LD)%LD;
   m.m=Math.min(D,base+m.rel)}
  const s=findT('start');
  for(const m of marks)if(m.bo){let wM=0,wT=s;for(const w of marks){if(w.t>=m.t)break;if(w.type==='leg'||(w.type==='dist'&&!w.bo&&w.m>0&&w.m%P===0)){wM=w.m;wT=w.t}}
@@ -281,7 +282,12 @@ const findT=type=>{const m=marks.find(x=>x.type===type);return m?m.t:null};
 function distPts(){const s=findT('start');if(s==null)return[];const p=[{t:s,m:0}];
  for(const x of marks)if((x.type==='dist'||x.type==='leg')&&x.t>s)p.push({t:x.t,m:x.m});
  const f=findT('finish');if(f!=null&&f>s)p.push({t:f,m:+meta.dist});
- p.sort((a,b)=>a.t-b.t);const q=[p[0]];for(const x of p.slice(1))if(x.m>q[q.length-1].m&&x.t>q[q.length-1].t)q.push(x);return q}
+ p.sort((a,b)=>a.t-b.t);
+ /* 시간·거리가 모두 늘어나는 가장 긴 순서만 사용: 잘못 찍힌 점 하나 때문에 뒤의 점이 버려지지 않게 */
+ const n=p.length,L=new Array(n).fill(1),pr=new Array(n).fill(-1);
+ for(let i=1;i<n;i++)for(let j=0;j<i;j++)if(p[j].m<p[i].m&&p[j].t<p[i].t&&L[j]+1>L[i]){L[i]=L[j]+1;pr[i]=j}
+ let bi=0;for(let i=0;i<n;i++)if(L[i]>L[bi]||(L[i]===L[bi]&&p[i].m>=p[bi].m))bi=i;
+ const q=[];for(let i=bi;i>=0;i=pr[i])q.unshift(p[i]);if(q[0]!==p[0])q.unshift(p[0]);return q}
 function seg(t){const p=distPts();if(p.length<2)return null;
  for(let i=0;i<p.length-1;i++)if(t<=p[i+1].t)return[p[i],p[i+1]];
  return[p[p.length-2],p[p.length-1]]}
@@ -361,7 +367,7 @@ function drawOverlay(c,W,H,t){
  const step=D<=50?(D<=25?5:10):D<=100?25:50;c.font=F(600,18*S,MONO);c.textAlign='center';c.lineWidth=2*S;c.strokeStyle='#475569';c.fillStyle='#334155';
  for(let m=0;m<=D;m+=step){const tx=bx0+(bx1-bx0)*m/D;c.beginPath();c.moveTo(tx,by-16*S);c.lineTo(tx,by-6*S);c.stroke();c.fillText(m+'m',tx,by-22*S)}
  c.textAlign='left';
- {const labs=[];for(const m of marks){if(m.t>t)continue;const lx=bx0+(bx1-bx0)*m.m/D;
+ {const labs=[];for(const m of marks){if(m.t>t)continue;if(relay()&&legAt(m.t)!==st.li)continue;const lx=bx0+(bx1-bx0)*m.m/D;
    if(m.bo)labs.push({x:lx,txt:`BO ${m.x}m ${(m.t-m.wt).toFixed(2)}s`,col:'#ea580c',bo:1});
    else if(m.type==='dist'){const rm=relay()?m.m-legAt(m.t)*legDist():m.m;labs.push({x:lx,txt:`${rm}m ${(m.t-legBase(m.t)).toFixed(2)}`,col:'#1d4ed8'})}}
   labs.sort((a,b)=>a.x-b.x);c.font=F(700,16*S,MONO);c.textAlign='center';const lastR=[-1e9,-1e9];
@@ -447,7 +453,7 @@ let peaks=null,gunFrom=0;const wv=$('wave'),wctx=wv.getContext('2d');
 const updMute=()=>{$('mute').textContent=video.muted?'소리 꺼짐':'소리 켜짐'};
 $('mute').onclick=()=>{video.muted=!video.muted;updMute()};updMute();
 async function buildWave(f){peaks=null;gunFrom=0;$('waveBox').hidden=true;$('findGun').hidden=true;
- if(f.size>400e6){$('wmsg').textContent='파일이 커서 소리 파형은 생략했어요 (소리는 재생돼요)';return}
+ if(f.size>(/iPad|iPhone|iPod/.test(navigator.userAgent)?250e6:400e6)){$('wmsg').textContent='파일이 커서 소리 파형은 생략했어요 (소리는 재생돼요)';return}
  $('wmsg').textContent='소리 파형 만드는 중…';
  try{const AC=window.AudioContext||window.webkitAudioContext;const ac=new AC();const buf=await f.arrayBuffer();
   const ab=await new Promise((res,rej)=>{const pr=ac.decodeAudioData(buf,res,rej);if(pr&&pr.then)pr.then(res,rej)});
@@ -691,7 +697,11 @@ $('bExp').onclick=async()=>{
  const c=document.createElement('canvas');
  if(!window.MediaRecorder||!c.captureStream){$('expMsg').textContent='이 브라우저는 녹화를 지원하지 않아요 (최신 Safari·Chrome 필요)';return}
  const s=findT('start'),f=findT('finish');const t0=s!=null?Math.max(0,s-2):0,t1=f!=null?Math.min(video.duration,f+3):video.duration;
- const Q={std:{lim:1920,br:10e6,fps:30},high:{lim:1920,br:20e6,fps:60},max:{lim:1e5,br:40e6,fps:60}}[meta.q||'high']||{lim:1920,br:20e6,fps:60};
+ const Q={...({std:{lim:1920,br:10e6,fps:30},high:{lim:1920,br:20e6,fps:60},max:{lim:1e5,br:40e6,fps:60}}[meta.q||'high']||{lim:1920,br:20e6,fps:60})};
+ const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+ let capNote='';{const dur=Math.max(1,t1-t0),capMB=isIOS?200:900,maxBr=capMB*8e6/dur;if(isIOS)Q.lim=Math.min(Q.lim,1920);
+  if(Q.br>maxBr){Q.br=Math.max(4e6,maxBr);capNote=` · 메모리 보호로 ${(Q.br/1e6).toFixed(1)}Mbps`}}
+ if(outBlob){try{URL.revokeObjectURL($('outV').src)}catch(e){}$('outV').removeAttribute('src');$('outV').load();outBlob=null}
  const k=Math.min(1,Q.lim/Math.max(video.videoWidth,video.videoHeight));const W=c.width=Math.round(video.videoWidth*k/2)*2,H=c.height=Math.round(video.videoHeight*k/2)*2,cx=c.getContext('2d');
  const ag=audioGraph();
  const mimes=ag?['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm']:['video/mp4;codecs=avc1.42E01E','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'];
@@ -699,7 +709,7 @@ $('bExp').onclick=async()=>{
  const stream=c.captureStream(Q.fps);if(ag)for(const tr of ag.dest.stream.getAudioTracks())stream.addTrack(tr);
  let rec;try{rec=new MediaRecorder(stream,mime?{mimeType:mime,videoBitsPerSecond:Q.br,audioBitsPerSecond:160000}:{})}catch(e){$('expMsg').textContent='녹화를 시작할 수 없어요';return}
  const chunks=[];rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
- exporting=true;cancel=false;$('bExp').disabled=true;$('bCancel').hidden=false;$('out').hidden=true;$('expMsg').textContent='녹화 중…';
+ exporting=true;cancel=false;$('bExp').disabled=true;$('bCancel').hidden=false;$('out').hidden=true;$('expMsg').textContent='녹화 중…'+capNote;
  const wasMuted=video.muted;let withSound=!!ag;
  if(ag){ag.spk.gain.value=wasMuted?0:1;video.muted=false}else video.muted=true;
  pendT=null;video.playbackRate=1;video.currentTime=t0;
@@ -714,7 +724,7 @@ $('bExp').onclick=async()=>{
  video.muted=wasMuted;if(ag)ag.spk.gain.value=1;updMute();exporting=false;$('bExp').disabled=false;$('bCancel').hidden=true;video.playbackRate=+$('rate').value;
  if(cancel){$('expMsg').textContent='중지했어요';$('progI').style.width='0';return}
  outBlob=new Blob(chunks,{type:rec.mimeType||mime||'video/webm'});
- $('outV').src=URL.createObjectURL(outBlob);$('out').hidden=false;$('expMsg').textContent=`완료 (${(outBlob.size/1048576).toFixed(1)} MB${withSound?'':' · 소리 없음'})`;$('saveMsg').textContent=''};
+ $('outV').src=URL.createObjectURL(outBlob);$('out').hidden=false;$('expMsg').textContent=`완료 (${(outBlob.size/1048576).toFixed(1)} MB${withSound?'':' · 소리 없음'}${capNote})`;$('saveMsg').textContent=''};
 $('bSave').onclick=async()=>{if(!outBlob)return;
  const ext=outBlob.type.includes('mp4')?'mp4':'webm';const nm=(meta.name||'swim').replace(/[^\w가-힣 .-]/g,'').trim()||'swim';
  const filename=`${nm}_${meta.dist}m_${meta.stroke.toLowerCase()}.${ext}`;
