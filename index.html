@@ -334,15 +334,14 @@ function drawOverlay(c,W,H,t){
  c.font=F(700,22*S,SANS);const tw=c.measureText(title).width;c.font=F(600,20*S,SANS);const cw=c.measureText(course).width;
  c.font=F(800,52*S,SANS);const nw=c.measureText(name).width;c.font=F(600,24*S,MONO);const dw=c.measureText(meta.date||'').width;
  c.font=F(600,22*S,SANS);const mw=c.measureText(sub).width;
- const done=[];if(relay())for(let i=0;i<4;i++){const[a,b]=legBounds(i);if(a!=null&&b!=null&&b>a&&b<=t)done.push({i,sp:b-a})}
- c.font=F(700,24*S,SANS);let lw=0;for(const d of done)lw=Math.max(lw,c.measureText(`${d.i+1}. ${meta.legs[d.i]||(d.i+1)+'번 주자'}  ${KOR[legStroke(d.i)]}`).width+180*S);
- const tlw=Math.min(Math.max(tw+cw+60*S,nw+dw+20*S,mw,lw)+40*S,trx-2*pad),tlh=ch+(done.length?done.length*38*S+14*S:0);
- c.fillStyle=BG;rr(c,pad,y0,tlw,tlh,16*S);c.fill();
- c.save();rr(c,pad,y0,tlw,tlh,16*S);c.clip();
- if(done.length){let ly=y0+ch+10*S;c.strokeStyle='rgba(100,116,139,0.4)';c.lineWidth=1.5*S;c.beginPath();c.moveTo(pad+20*S,ly-8*S);c.lineTo(pad+tlw-20*S,ly-8*S);c.stroke();
-  for(const d of done){ly+=30*S;c.fillStyle='#0f172a';c.font=F(700,24*S,SANS);c.textAlign='left';c.fillText(`${d.i+1}. ${meta.legs[d.i]||(d.i+1)+'번 주자'}`,pad+20*S,ly);
-   const nw2=c.measureText(`${d.i+1}. ${meta.legs[d.i]||(d.i+1)+'번 주자'}`).width;c.fillStyle='#64748b';c.font=F(600,20*S,SANS);c.fillText(KOR[legStroke(d.i)],pad+32*S+nw2,ly);
-   c.fillStyle='#7c3aed';c.font=F(800,26*S,MONO);c.textAlign='right';c.fillText(fmtRace(d.sp),pad+tlw-20*S,ly);c.textAlign='left';ly+=8*S}}
+ const tlw=Math.min(Math.max(tw+cw+60*S,nw+dw+20*S,mw)+40*S,trx-2*pad);
+ c.fillStyle=BG;rr(c,pad,y0,tlw,ch,16*S);c.fill();
+ {const done=[];if(relay())for(let i=0;i<4;i++){const[a,b]=legBounds(i);if(a!=null&&b!=null&&b>a&&b<=t)done.push(`${i+1}. ${meta.legs[i]||(i+1)+'번'} ${KOR[legStroke(i)]} ${fmtRace(b-a)}`)}
+  {const s0=findT('start'),f0=findT('finish');if(relay()&&s0!=null&&f0!=null&&t>=f0&&done.length===4)done.push(`TOTAL ${fmtRace(f0-s0)}`)}
+  if(done.length){c.font=F(700,20*S,SANS);let lw=0;for(const l of done)lw=Math.max(lw,c.measureText(l).width);
+   const bx=pad,by2=y0+ch+8*S,bw=lw+24*S,bh=done.length*28*S+12*S;c.fillStyle=BG;rr(c,bx,by2,bw,bh,10*S);c.fill();
+   done.forEach((l,k)=>{const tot=l.startsWith('TOTAL');c.fillStyle=tot?'#7c3aed':'#0f172a';c.font=F(tot?800:700,(tot?22:20)*S,tot?MONO:SANS);c.fillText(l,bx+12*S,by2+28*S+k*28*S-2*S)})}}
+ c.save();rr(c,pad,y0,tlw,ch,16*S);c.clip();
  const x=pad+20*S,y=y0+20*S;
  c.fillStyle='#1d4ed8';rr(c,x,y,tw+24*S,36*S,8*S);c.fill();c.fillStyle='#fff';c.font=F(700,22*S,SANS);c.fillText(title,x+12*S,y+26*S);
  const cx=x+tw+36*S;c.strokeStyle='#64748b';c.lineWidth=2*S;rr(c,cx,y,cw+24*S,36*S,8*S);c.stroke();c.fillStyle='#475569';c.font=F(600,20*S,SANS);c.fillText(course,cx+12*S,y+25*S);
