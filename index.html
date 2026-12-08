@@ -329,7 +329,7 @@ function drawOverlay(c,W,H,t){
  // 오른쪽 위: RACE TIME
  const trw=Math.min(380*S,W*0.4),trx=W-pad-trw;
  const A=Math.max(0.1,Math.min(1,+meta.alpha||0.9)),BG=`rgba(255,255,255,${A})`;
- const gdf=ghostDiff(st),rtm=lastRt(t),bom=lastBo(t),kn=kickNow(t),ex=(gdf!=null?1:0)+(rtm?1:0)+(bom?1:0)+(kn?1:0),ch2=ch+ex*42*S+(bom?20*S:0);
+ const gdf=ghostDiff(st),rtm=lastRt(t),bom=lastBo(t),kn=kickNow(t),ex=(gdf!=null?1:0)+((rtm||kn)?1:0)+(bom?1:0),ch2=ch+ex*42*S+(bom?20*S:0);
  c.fillStyle=BG;rr(c,trx,y0,trw,ch2,16*S);c.fill();
  c.fillStyle='#334155';c.font=F(700,22*S,MONO);c.fillText(st.off&&!relay()?'OFFICIAL':relay()?`LEG ${st.li+1} TIME`:'RACE TIME',trx+20*S,y0+42*S);
  const stt=st.finished?'FINAL':st.running?'LIVE':'READY',sc=st.finished?'#1d4ed8':st.running?'#16a34a':'#64748b';
@@ -339,10 +339,12 @@ function drawOverlay(c,W,H,t){
  c.fillStyle=st.off&&!relay()?'#b45309':'#0f172a';c.font=F(800,(relay()?58:70)*S,MONO);c.textAlign='right';c.fillText(fmtRace(relay()?st.legTime:st.race),trx+trw-20*S,y0+ch-26*S);c.textAlign='left';
  {let ly=y0+ch+12*S;c.font=F(800,26*S,MONO);
   if(gdf!=null){c.fillStyle=gdf>0?'#dc2626':'#16a34a';c.font=F(800,28*S,MONO);c.fillText(`vs ${meta.ghost.label||'PB'} ${gdf>0?'+':''}${gdf.toFixed(2)}s`,trx+20*S,ly);c.font=F(800,26*S,MONO);ly+=42*S}
-  if(rtm){c.fillStyle='#0e7490';c.fillText(`${rtm.ex?'EXCH':'REACTION'} ${rtm.ex&&rtm.v>=0?'+':''}${rtm.v.toFixed(2)}s`,trx+20*S,ly);ly+=42*S}
+  if(rtm||kn){let x=trx+20*S;
+   if(rtm){const tx=rtm&&kn?`${rtm.ex?'EXCH':'REACT'} ${rtm.ex&&rtm.v>=0?'+':''}${rtm.v.toFixed(2)}`:`${rtm.ex?'EXCH':'REACTION'} ${rtm.ex&&rtm.v>=0?'+':''}${rtm.v.toFixed(2)}s`;c.fillStyle='#0e7490';c.fillText(tx,x,ly);x+=c.measureText(tx).width+18*S}
+   if(kn){c.fillStyle='#0f766e';c.fillText(rtm?`KICK ${kn}`:`DOLPHIN KICK ${kn}`,x,ly)}ly+=42*S}
   if(bom){ly+=6*S;c.fillStyle='#ea580c';rr(c,trx+14*S,ly-34*S,trw-28*S,48*S,8*S);c.fill();c.fillStyle='#fff';c.font=F(800,30*S,MONO);
    c.fillText(`BO ${bom.x}m`,trx+24*S,ly);c.textAlign='right';c.fillText(`${(bom.t-bom.wt).toFixed(2)}s`,trx+trw-24*S,ly);c.textAlign='left';c.font=F(800,26*S,MONO);ly+=54*S}
-  if(kn){c.fillStyle='#0f766e';c.fillText(`DOLPHIN KICK ${kn}`,trx+20*S,ly)}}
+}
  if(meta.splits!=='off')drawSplits(c,W,H,S,st,t,trx,trw,y0+ch2+10*S,BG);
  // 왼쪽 위: 선수 정보
  const title=(relay()?`4×${legDist()}M ${meta.mode==='medley'?'MEDLEY':'FREESTYLE'} RELAY`:`${meta.dist}M ${meta.stroke}`)+(meta.lane?' • '+meta.lane+'번레인':''),course=+meta.pool===50?'LONG COURSE':'SHORT COURSE',name=relay()?(meta.legs[st.li]||`${st.li+1}번 주자`):(meta.name||'선수 이름'),sub=[relay()?`${st.li+1}번 주자 · ${KOR[st.lst]}`:'',meta.meet,meta.cat].filter(Boolean).join(' • ');
@@ -454,14 +456,14 @@ function drawSplits(c,W,H,S,st,t,trx,trw,top,BG){if(!st.started)return;const li=
  const R=relay(),D=R?legDist():+meta.dist,dNow=st.d==null?null:(R?st.d-li*legDist():st.d);
  const limit=H-24*S-130*S-H*0.03-12*S-128*S-10*S;
  /* 표 */
- const rh=28*S,th=rows.length*rh+16*S;if(top+th>limit)return;
+ let rh=28*S;if(top+rows.length*rh+16*S+120*S>limit)rh=Math.max(22*S,(limit-top-16*S-120*S)/rows.length);const th=rows.length*rh+16*S;if(top+th>limit)return;
  c.fillStyle=BG;rr(c,trx,top,trw,th,14*S);c.fill();
  rows.forEach((r,k)=>{const y=top+8*S+rh*(k+1)-8*S,passed=r.abs!=null&&t>=r.abs,over=dNow!=null&&dNow>=r.m+0.3;
   c.font=F(700,20*S,MONO);c.textAlign='left';c.fillStyle=passed?'#1d4ed8':'#94a3b8';c.fillText(`${r.m}m`,trx+20*S,y);
   c.textAlign='right';if(passed){const fin=r.m===D;c.fillStyle=fin&&!R&&parseTime(meta.official)?'#b45309':'#0f172a';c.font=F(800,21*S,MONO);c.fillText(fmtRace(r.val),trx+trw-20*S,y)}
   else if(over){c.fillStyle='#94a3b8';c.fillText('--',trx+trw-20*S,y)}c.textAlign='left'});
  /* 구간 속도 그래프 */
- const gh=170*S,gy=top+th+10*S;if(gy+gh>limit)return;
+ const gy=top+th+10*S,gh=Math.min(170*S,limit-gy);if(gh<100*S)return;
  c.fillStyle=BG;rr(c,trx,gy,trw,gh,14*S);c.fill();c.fillStyle='#334155';c.font=F(700,17*S,SANS);c.fillText('구간 속도 (m/s)',trx+16*S,gy+26*S);
  const edges=[0,...rows.map(r=>r.m)],known=[{m:0,abs:R?legBounds(li)[0]:findT('start'),dt:0}];
  rows.forEach(r=>{if(r.abs!=null)known.push({m:r.m,abs:r.abs,dt:r.val})});
