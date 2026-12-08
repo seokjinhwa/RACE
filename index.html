@@ -674,7 +674,11 @@ function ghostUI(){const g=meta.ghost;$('gSrc').value=g.src;$('gLabel').value=g.
  if(g.src==='proj'){const ps=listProjs(),sel=$('gProj');sel.innerHTML='';
   if(!ps.length){const o=document.createElement('option');o.textContent='저장된 분석이 없어요 (출발·터치가 찍힌 분석만 나와요)';o.value='';sel.appendChild(o)}
   for(const x of ps){const o=document.createElement('option');o.value=x.k;const dt=new Date(x.d.at);
-   o.textContent=`${x.d.meta.mode&&x.d.meta.mode!=='ind'?'계영':(x.d.meta.name||'이름 없음')} · ${x.d.meta.dist}m ${KOR[x.d.meta.stroke]||''} · ${fmtRace(x.time)} · ${dt.getMonth()+1}/${dt.getDate()}`;sel.appendChild(o)}
+   {const M=x.d.meta||{},rel=M.mode==='free'||M.mode==='medley',lg=(M.legs||[]).filter(Boolean);
+    const who=rel?`${M.mode==='medley'?'혼계영':'계영'} 4×${M.dist/4}m (${lg.length?lg.join('·'):'주자 미입력'})`:`${M.name||'이름 없음'} ${M.dist}m ${KOR[M.stroke]||''}`;
+    const fn=(x.k.split(':')[1]||'').replace(/\.[^.]+$/,''),fs=fn.length>16?fn.slice(0,15)+'…':fn,pad2=v=>String(v).padStart(2,'0');
+    const when=M.date||`${dt.getMonth()+1}/${dt.getDate()} ${pad2(dt.getHours())}:${pad2(dt.getMinutes())} 작업`;
+    o.textContent=[who,fmtRace(parseTime(M.official)||x.time),M.meet?(M.meet.length>14?M.meet.slice(0,13)+'…':M.meet):'',when,fs?`파일 ${fs}`:''].filter(Boolean).join(' · ')}sel.appendChild(o)}
   if(g.projKey&&ps.some(x=>x.k===g.projKey))sel.value=g.projKey}}
 $('gSrc').onchange=e=>{meta.ghost.src=e.target.value;ghostUI();if(meta.ghost.src==='proj'){const v=$('gProj').value;if(v)useProj(v);else{meta.ghost.pts=[];saveMeta()}}else buildGhostPts()};
 $('gProj').onchange=e=>{if(e.target.value)useProj(e.target.value)};
