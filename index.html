@@ -219,6 +219,7 @@ button.press{filter:brightness(.85)}
     <label>풀 길이<select data-k="pool"><option value="50">50m (롱코스)</option><option value="25">25m (숏코스)</option></select></label>
     <label id="countBox">자유형·배영 카운트<select data-k="count"><option value="arm">한 팔마다 탭 (SPM·DPS는 사이클로 환산)</option><option value="cycle">사이클마다 탭 (오른손만)</option></select></label>
     <label>오버레이 바 진하기<input data-k="alpha" type="range" min="0.15" max="1" step="0.05" style="padding:0;accent-color:var(--blue)"></label>
+    <label>구간 도달 팝업<select data-k="popup"><option value="on">표시 (3초 동안)</option><option value="off">숨김</option></select></label>
     <label>레인<input data-k="lane" inputmode="numeric" placeholder="4"></label>
     <label>대회명<input data-k="meet" placeholder="제16회 ○○배"></label>
     <label>부문<input data-k="cat" placeholder="남자 성인부 결승"></label>
@@ -245,7 +246,7 @@ button.press{filter:brightness(.85)}
 const $=id=>document.getElementById(id);
 const video=$('video'),ov=$('ov'),octx=ov.getContext('2d');
 let marks=[],fps=30,exporting=false,cancel=false,outBlob=null,objUrl=null;
-const meta={name:'',date:'',stroke:'BUTTERFLY',dist:50,pool:50,lane:'',meet:'',cat:'',count:'arm',alpha:0.9,ghost:{src:'none',label:'PB',splits:{},pts:[],line:true},mode:'ind',legs:['','','','']};
+const meta={name:'',date:'',stroke:'BUTTERFLY',dist:50,pool:50,lane:'',meet:'',cat:'',count:'arm',alpha:0.9,popup:'on',ghost:{src:'none',label:'PB',splits:{},pts:[],line:true},mode:'ind',legs:['','','','']};
 const armMode=(st=meta.stroke)=>meta.count!=='cycle'&&(st==='FREESTYLE'||st==='BACKSTROKE');
 const KOR={BUTTERFLY:'접영',BACKSTROKE:'배영',BREASTSTROKE:'평영',FREESTYLE:'자유형',IM:'개인혼영'},MED=['BACKSTROKE','BREASTSTROKE','BUTTERFLY','FREESTYLE'];
 const relay=()=>meta.mode==='free'||meta.mode==='medley';
@@ -344,7 +345,7 @@ function drawOverlay(c,W,H,t){
  c.fillStyle='#1d4ed8';c.font=F(600,22*S,SANS);c.fillText(sub,x,y+132*S);
  c.restore();
  // 아래: 거리 바
- const cardH=130*S,gap=12*S,cy=H-pad-cardH-H*0.03,dH=112*S,dY=cy-gap-dH;
+ const cardH=130*S,gap=12*S,cy=H-pad-cardH-H*0.03,dH=128*S,dY=cy-gap-dH;
  c.fillStyle=BG;rr(c,pad,dY,W-2*pad,dH,14*S);c.fill();
  c.fillStyle='#334155';c.font=F(700,20*S,MONO);c.fillText('DISTANCE',pad+20*S,dY+32*S);
  const dt=st.d==null?'--.-':st.d.toFixed(1).padStart(4,'0');c.fillStyle='#0f172a';c.font=F(800,40*S,MONO);c.fillText(dt,pad+20*S,dY+74*S);
@@ -359,9 +360,9 @@ function drawOverlay(c,W,H,t){
    if(m.bo)labs.push({x:lx,txt:`BO ${m.x}m ${(m.t-m.wt).toFixed(2)}s`,col:'#ea580c',bo:1});
    else if(m.type==='dist'){const rm=relay()?m.m-legAt(m.t)*legDist():m.m;labs.push({x:lx,txt:`${rm}m ${(m.t-legBase(m.t)).toFixed(2)}`,col:'#1d4ed8'})}}
   labs.sort((a,b)=>a.x-b.x);c.font=F(700,16*S,MONO);c.textAlign='center';const lastR=[-1e9,-1e9];
-  for(const L of labs){c.font=F(L.bo?800:700,(L.bo?19:16)*S,MONO);const w=c.measureText(L.txt).width;const row=L.x-w/2>lastR[0]+6*S?0:1;lastR[row]=L.x+w/2;
-   c.font=F(L.bo?800:700,(L.bo?19:16)*S,MONO);c.fillStyle=L.col;c.beginPath();c.moveTo(L.x,by+8*S);c.lineTo(L.x-6*S,by+16*S);c.lineTo(L.x+6*S,by+16*S);c.closePath();c.fill();
-   c.fillText(L.txt,Math.max(bx0,Math.min(bx1,L.x)),by+(row?49:32)*S)}
+  for(const L of labs){c.font=F(L.bo?800:700,(L.bo?23:21)*S,MONO);const w=c.measureText(L.txt).width;const row=L.x-w/2>lastR[0]+8*S?0:1;lastR[row]=L.x+w/2;
+   c.font=F(L.bo?800:700,(L.bo?23:21)*S,MONO);c.fillStyle=L.col;c.beginPath();c.moveTo(L.x,by+8*S);c.lineTo(L.x-6*S,by+16*S);c.lineTo(L.x+6*S,by+16*S);c.closePath();c.fill();
+   c.fillText(L.txt,Math.max(bx0,Math.min(bx1,L.x)),by+(row?62:38)*S)}
   c.textAlign='left'}
  if(ghostOn()&&st.started){const gx=bx0+(bx1-bx0)*Math.min(1,ghostD(st.race)/D);c.fillStyle='#ef4444';c.strokeStyle='#fff';c.lineWidth=2*S;c.beginPath();c.arc(gx,by,9*S,0,Math.PI*2);c.fill();c.stroke()}
  c.fillStyle='#facc15';c.strokeStyle='#1e293b';c.lineWidth=3*S;c.beginPath();c.arc(bx0+(bx1-bx0)*pr,by,11*S,0,Math.PI*2);c.fill();c.stroke();
@@ -375,7 +376,17 @@ function drawOverlay(c,W,H,t){
   const vw=c.measureText(k[1]).width;c.fillStyle='#475569';c.font=F(600,18*S,SANS);c.fillText(k[2],cx2+22*S+vw,cy+86*S);
   if(k[3]){c.font=F(600,17*S,MONO);c.fillStyle='#334155';c.fillText(k[3],cx2+16*S,cy+116*S)}
   c.restore()});
+ drawPopup(c,W,H,S,t);
  c.restore()}
+function drawPopup(c,W,H,S,t){if(meta.popup==='off')return;const P=distPts();let best=null;
+ for(let i=1;i<P.length;i++){const q=P[i],dt=t-q.t;if(dt<0||dt>3)continue;const mk=marks.find(m=>m.type==='dist'&&!m.bo&&Math.abs(m.t-q.t)<1e-6);if(!mk)continue;best={q,prev:P[i-1],dt,mk}}
+ if(!best)return;const{q,prev,dt,mk}=best;const a=Math.min(1,dt/0.25)*Math.min(1,(3-dt)/0.6);if(a<=0)return;
+ const rm=relay()?mk.m-legAt(mk.t)*legDist():mk.m,tt=(q.t-legBase(q.t)).toFixed(2),v=(q.m-prev.m)/(q.t-prev.t);
+ const l1=`${rm}m  ${tt}s`,l2=`구간 ${v.toFixed(2)} m/s · ${fmtPace(v).replace('/100m','')} /100m`;
+ c.save();c.globalAlpha=a;c.font=F(800,64*S,MONO);const w1=c.measureText(l1).width;c.font=F(700,30*S,SANS);const w2=c.measureText(l2).width;
+ const bw=Math.max(w1,w2)+64*S,bh=140*S,bx=(W-bw)/2,by=H*0.36-bh/2;
+ c.fillStyle='rgba(15,23,42,0.78)';rr(c,bx,by,bw,bh,20*S);c.fill();c.fillStyle='#1d6fe0';rr(c,bx,by,10*S,bh,5*S);c.fill();
+ c.textAlign='center';c.fillStyle='#fff';c.font=F(800,64*S,MONO);c.fillText(l1,W/2,by+74*S);c.fillStyle='#facc15';c.font=F(700,30*S,SANS);c.fillText(l2,W/2,by+118*S);c.restore()}
 
 /* ---------- 플레이어 ---------- */
 function load(f){if(!f)return;if(objUrl)URL.revokeObjectURL(objUrl);objUrl=URL.createObjectURL(f);video.src=objUrl;roi=null;calib=null;calStep=-1;samples=null;$('sensBox').hidden=true;$('autoMsg').textContent='';primed=false;pendT=null;marks=[];playFrom=null;$('toPlayFrom').disabled=true;renderMarks();
