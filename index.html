@@ -119,6 +119,7 @@ button:disabled{opacity:.45;cursor:default}
 .legs{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 #legSum table{width:100%;border-collapse:collapse;font-size:14px;margin-bottom:10px}#legSum th,#legSum td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}#legSum th:first-child,#legSum td:first-child{text-align:left;white-space:normal}
 .pad button{min-height:50px;font-weight:700}
+button.press{filter:brightness(.85)}
 .pad .kick{min-height:76px;font-size:18px;background:#0d9488;color:#fff;border-color:transparent}
 .pad.relay .stroke{grid-column:span 3}
 .pad .stroke{grid-column:span 2;min-height:76px;font-size:22px;background:var(--yel);color:#1a1400;border-color:transparent}
@@ -150,7 +151,7 @@ button:disabled{opacity:.45;cursor:default}
   <div class="row">
     <button id="bRoi">레인 영역 지정</button>
     <button id="bAuto" class="go">자동 감지</button>
-    <button id="bAutoClr">자동 표시 지우기</button>
+    <button id="bAutoClr">자동 표시·레인 지우기</button>
   </div>
   <label class="sens" id="sensBox" hidden>민감도 <input id="sens" type="range" min="1" max="10" value="5"> <span id="sensV" class="mono">5</span></label>
   <p class="hint" id="autoMsg"></p>
@@ -452,17 +453,23 @@ $('findGun').onclick=()=>{if(!peaks||exporting)return;const n=peaks.length;let m
 /* ---------- 마크 ---------- */
 let seq=0;
 const NAMES={start:'출발',stroke:'스트로크',dist:'거리',finish:'터치',leg:'교대',rt:'발 떨어짐',kick:'돌핀킥'},COLS={start:'#16a34a',stroke:'#f5c400',dist:'#1d6fe0',finish:'#e0453a',leg:'#7c3aed',rt:'#0891b2',kick:'#0d9488'};
-function addMark(type,m,btn){if(!video.videoWidth||exporting)return;const t=video.currentTime;
+function addMark(type,m,btn){if(!video.videoWidth||exporting)return;const t=tapT!=null?tapT:video.currentTime;
  if(type==='start'||type==='finish')marks=marks.filter(x=>x.type!==type);
  else if(marks.some(x=>x.type===type&&Math.abs(x.t-t)<0.02&&(type!=='dist'||x.m===m))){$('wmsg').textContent='같은 프레임에 이미 찍혀 있어요. 영상을 조금 넘긴 뒤 다시 탭하세요.';return}
  marks.push({t,type,m});marks.sort((a,b)=>a.t-b.t);renderMarks();
  if(btn){btn.classList.remove('flash');void btn.offsetWidth;btn.classList.add('flash')}}
-const tap=(id,fn)=>{const el=$(id);el.addEventListener('pointerdown',e=>{if(e.button>0)return;e.preventDefault();fn(el)});el.addEventListener('click',e=>{if(e.detail===0)fn(el)});el.addEventListener('dblclick',e=>e.preventDefault())};
+let tapT=null;
+const tap=(id,fn)=>{const el=$(id);let st=null;
+ el.addEventListener('pointerdown',e=>{if(e.button>0)return;st={x:e.clientX,y:e.clientY,t:video.currentTime};el.classList.add('press')});
+ el.addEventListener('pointermove',e=>{if(st&&Math.hypot(e.clientX-st.x,e.clientY-st.y)>10){st=null;el.classList.remove('press')}});
+ el.addEventListener('pointercancel',()=>{st=null;el.classList.remove('press')});
+ el.addEventListener('pointerup',e=>{el.classList.remove('press');if(!st)return;tapT=st.t;st=null;e.preventDefault();try{fn(el)}finally{tapT=null}});
+ el.addEventListener('click',e=>{if(e.detail===0)fn(el)});el.addEventListener('dblclick',e=>e.preventDefault())};
 tap('bStart',el=>addMark('start',0,el));
 tap('bFin',el=>addMark('finish',0,el));
 tap('bStroke',el=>addMark('stroke',0,el));
 tap('bDist',el=>addMark('dist',+$('distSel').value,el));
-function addBo(el){if(!video.videoWidth||exporting)return;const t=video.currentTime,s=findT('start');
+function addBo(el){if(!video.videoWidth||exporting)return;const t=tapT!=null?tapT:video.currentTime,s=findT('start');
  if(s==null||t<=s){$('wmsg').textContent='출발을 먼저 찍어 주세요.';return}
  const P=+meta.pool;let wallM=0,wallT=s;for(const m of marks)if(((m.type==='dist'&&!m.bo&&m.m>0&&m.m%P===0)||m.type==='leg')&&m.t<t&&m.t>=wallT){wallM=m.m;wallT=m.t}
  const x=+$('boSel').value;marks=marks.filter(m=>!(m.bo&&m.wall===wallM));
@@ -472,7 +479,7 @@ function addBo(el){if(!video.videoWidth||exporting)return;const t=video.currentT
 tap('bBo',addBo);
 tap('bLeg',el=>addLeg(el));
 tap('bKick',el=>addMark('kick',0,el));
-tap('bRt',el=>{if(!video.videoWidth||exporting)return;const t=video.currentTime,q=rtBase(t);
+tap('bRt',el=>{if(!video.videoWidth||exporting)return;const t=tapT!=null?tapT:video.currentTime,q=rtBase(t);
  if(!q){$('wmsg').textContent='출발(또는 교대 터치)을 먼저 찍어 주세요.';return}
  marks=marks.filter(m=>!(m.type==='rt'&&rtBase(m.t-1e-6)&&rtBase(m.t-1e-6).b===q.b));
  marks.push({t,type:'rt',m:0});marks.sort((a,b)=>a.t-b.t);renderMarks();
@@ -518,7 +525,7 @@ function updCount(){const r=relay();$('countBox').hidden=!(r||meta.stroke==='FRE
 document.querySelectorAll('[data-leg]').forEach(el=>{el.value=meta.legs[+el.dataset.leg]||'';el.placeholder=`${KOR[legStroke(+el.dataset.leg)]}`;
  el.addEventListener('input',()=>{meta.legs[+el.dataset.leg]=el.value;saveMeta();renderSum()})});
 const legPh=()=>document.querySelectorAll('[data-leg]').forEach(el=>el.placeholder=`${KOR[legStroke(+el.dataset.leg)]}`);
-function addLeg(el){if(!video.videoWidth||exporting)return;const t=video.currentTime,s=findT('start');
+function addLeg(el){if(!video.videoWidth||exporting)return;const t=tapT!=null?tapT:video.currentTime,s=findT('start');
  if(s==null||t<=s){$('wmsg').textContent='출발을 먼저 찍어 주세요.';return}
  if(legTs().length>=3){$('wmsg').textContent='교대는 3번까지예요. 마지막 주자는 터치(골인)를 누르세요.';return}
  marks.push({t,type:'leg',m:0});marks.sort((a,b)=>a.t-b.t);renderMarks();el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash')}
@@ -609,7 +616,7 @@ $('bRoi').onclick=()=>{if(!video.videoWidth||exporting)return;video.pause();sele
  sg.addEventListener('pointermove',e=>{if(!selecting||!roiStart)return;const q=vpt(e);roi={x:Math.min(roiStart.x,q.x),y:Math.min(roiStart.y,q.y),w:Math.abs(q.x-roiStart.x),h:Math.abs(q.y-roiStart.y)}});
  sg.addEventListener('pointerup',()=>{if(!selecting||!roiStart)return;roiStart=null;selecting=false;sg.style.touchAction='pan-y';
   if(roi.w<20||roi.h<6){roi=null;$('autoMsg').textContent='영역이 너무 작아요. 다시 지정해 주세요.';return}
-  samples=null;$('autoMsg').textContent='레인 영역을 지정했어요. 이제 자동 감지를 누르세요.'})}
+  samples=null;saveProj();$('autoMsg').textContent='레인 영역을 지정했어요. 이제 자동 감지를 누르세요.'})}
 function smooth(a,r){return a.map((_,i)=>{let s=0,n=0;for(let j=Math.max(0,i-r);j<=Math.min(a.length-1,i+r);j++){s+=a[j];n++}return s/n})}
 function pickPeaks(){
  if(!samples||samples.length<10)return[];
@@ -627,7 +634,7 @@ function applyAuto(){const ts=pickPeaks();marks=marks.filter(m=>!m.auto);
  for(const t of ts)marks.push({t,type:'stroke',m:0,auto:true});marks.sort((a,b)=>a.t-b.t);renderMarks();
  $('autoMsg').textContent=`자동으로 ${ts.length}개 찾았어요. 목록·파형의 주황색이 자동 감지예요. 틀린 건 ✕로 지우고, 빠진 건 그 순간에 스트로크를 탭하세요. 민감도를 바꾸면 자동 표시를 다시 계산해요 (지운 것도 되살아나요).`}
 $('sens').oninput=e=>{$('sensV').textContent=e.target.value;if(samples)applyAuto()};
-$('bAutoClr').onclick=()=>{marks=marks.filter(m=>!m.auto);renderMarks();$('autoMsg').textContent='자동 표시를 지웠어요.'};
+$('bAutoClr').onclick=()=>{selecting=false;roiStart=null;$('stage').style.touchAction='pan-y';roi=null;samples=null;$('sensBox').hidden=true;marks=marks.filter(m=>!m.auto);renderMarks();saveProj();$('autoMsg').textContent='자동 스트로크와 레인 영역 표시를 지웠어요. (레인 영역은 저장 영상에는 원래 안 나와요)'};
 $('bAuto').onclick=async()=>{
  const s=findT('start'),f=findT('finish');
  if(!video.videoWidth){$('autoMsg').textContent='먼저 영상을 불러오세요.';return}
