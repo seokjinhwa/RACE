@@ -422,10 +422,37 @@ function legSummary(i){const[a,b]=bnd(i);if(a==null)return null;const R=relay(),
  const cp=(cpData(R?i:0)||[]).map(r=>r.val);
  const st=marks.filter(m=>m.type==='stroke'&&inL(m));let spm=null;if(st.length>=2&&st[st.length-1].t>st[0].t){spm=60*(st.length-1)/(st[st.length-1].t-st[0].t);if(armMode(legStroke(i)))spm/=2}
  return{name:R?(meta.legs[i]||`${i+1}번 주자`):(meta.name||'선수'),stroke:KOR[R?legStroke(i):meta.stroke]||'',rt:rtm?rtm.t-a:null,ex:R&&i>0,bo:bo?{x:bo.x,t:bo.t-bo.wt}:null,cp,
-  n:st.length,spm,kick:marks.filter(m=>m.type==='kick'&&inL(m)&&(!bo||m.t<=bo.t)).length,time:b!=null?((!R&&off)?off:b-a):null}}
-function drawResultTable(c,W,H,S,a){const R=relay(),D=R?legDist():+meta.dist,cps=cpList(),rows=[];for(let i=0;i<(R?4:1);i++){const L=legSummary(i);if(L)rows.push(L)}
+  n:st.length,spm,swolf:(()=>{const tm=b!=null?((!R&&off)?off:b-a):null;if(tm==null||!st.length)return null;const sk=R?legStroke(i):meta.stroke,adj=(meta.count==='cycle'&&(sk==='FREESTYLE'||sk==='BACKSTROKE'))?st.length*2:st.length;return(tm+adj)/Math.max(1,D/(+meta.pool))})(),kick:marks.filter(m=>m.type==='kick'&&inL(m)&&(!bo||m.t<=bo.t)).length,time:b!=null?((!R&&off)?off:b-a):null}}
+function drawIndividualResult(c,W,H,S,a){const L=legSummary(0),D=+meta.dist;c.save();c.globalAlpha=a;c.fillStyle='rgba(8,15,30,0.78)';c.fillRect(0,0,W,H);
+ if(!L){c.fillStyle='#fff';c.textAlign='center';c.font=F(700,30*S,SANS);c.fillText('출발·터치를 먼저 찍어 주세요',W/2,H/2);c.restore();return}
+ const off=parseTime(meta.official),u=Math.min(W/1920,H/1080)*1.0,k=Math.max(S,u*1080/1080),f=n=>n*Math.min(W,H)/1080;
+ const pw=Math.min(W*0.92,f(1700)),x0=(W-pw)/2;let y=Math.max(f(70),(H-f(760))/2);
+ c.textAlign='left';c.fillStyle='#93c5fd';c.font=F(700,f(26),SANS);c.fillText(`${meta.dist}M ${meta.stroke} · ${KOR[meta.stroke]||''}`,x0,y);
+ c.fillStyle='#fff';c.font=F(800,f(60),SANS);c.fillText(L.name,x0,y+f(66));
+ c.fillStyle='#cbd5e1';c.font=F(600,f(24),SANS);c.fillText([meta.meet,meta.date,meta.lane?meta.lane+'레인':''].filter(Boolean).join(' · '),x0,y+f(104));
+ c.textAlign='right';c.fillStyle='#facc15';c.font=F(700,f(24),MONO);c.fillText(off?'OFFICIAL':'TIME',x0+pw,y);c.font=F(800,f(84),MONO);c.fillText(L.time!=null?fmtRace(L.time):'--',x0+pw,y+f(80));c.textAlign='left';
+ y+=f(140);
+ /* 왼쪽: 구간표 */
+ const lw=pw*0.52,rows=[],cps=cpList();let pm=0,pt=0,okPrev=true;
+ if(L.bo)rows.push(['브레이크아웃',`${L.bo.x}m`,L.bo.t.toFixed(2),'','#ea580c']);
+ cps.forEach((m,i)=>{const v=L.cp[i];if(v==null){rows.push([`${m}m`,'--','','','#94a3b8']);okPrev=false;return}
+  const sp=(m-pm)/(v-pt);rows.push([`${m}m`,fmtRace(v),`${(v-pt).toFixed(2)}${okPrev?'':` (${pm}-${m}m)`}`,`${sp.toFixed(2)} m/s${okPrev?'':' (평균)'}`,m===D?'#7c3aed':'#0f172a']);pm=m;pt=v;okPrev=true});
+ const rh=f(54),th=rh*(rows.length+1);c.fillStyle='rgba(255,255,255,0.95)';rr(c,x0,y,lw,th,f(14));c.fill();c.fillStyle='#1e293b';rr(c,x0,y,lw,rh,f(14));c.fill();c.fillRect(x0,y+rh/2,lw,rh/2);
+ const cx=[0.04,0.36,0.6,0.96].map(q=>x0+lw*q);c.font=F(700,f(21),SANS);c.fillStyle='#fff';
+ ['구간','누적 기록','구간 시간','구간 속도'].forEach((h,i)=>{c.textAlign=i===0?'left':i===3?'right':'center';c.fillText(h,cx[i],y+rh*0.64)});
+ rows.forEach((r,k)=>{const yy=y+rh*(k+1);if(k%2){c.fillStyle='rgba(226,232,240,0.8)';c.fillRect(x0,yy,lw,rh)}
+  [r[0],r[1],r[2],r[3]].forEach((v,i)=>{c.textAlign=i===0?'left':i===3?'right':'center';c.fillStyle=i===0?r[4]:i===1?r[4]:'#334155';c.font=F(i<2?800:600,f(i===1?26:22),i===0?SANS:MONO);c.fillText(v,cx[i],yy+rh*0.66)})});
+ /* 오른쪽: 지표 타일 */
+ const avgV=L.time?D/L.time:null,dps=avgV&&L.spm?avgV*60/L.spm:null;
+ const tiles=[['스타트 반응',L.rt!=null?L.rt.toFixed(2)+'s':'--'],['돌핀킥',L.kick?L.kick+'회':'--'],['스트로크',L.n?L.n+'회':'--'],['분당 스트로크',L.spm?L.spm.toFixed(1):'--'],
+  ['스트로크당 거리',dps?dps.toFixed(2)+'m':'--'],['SWOLF',L.swolf!=null?L.swolf.toFixed(1):'--'],['평균 속도',avgV?avgV.toFixed(2)+' m/s':'--'],['100m 환산',avgV?fmtPace(avgV).replace('/100m',''):'--']];
+ const gx=x0+lw+f(24),gw=pw-lw-f(24),tw2=(gw-f(14))/2,tH=(th-f(14)*3)/4;
+ tiles.forEach((t,i)=>{const tx=gx+(i%2)*(tw2+f(14)),ty=y+Math.floor(i/2)*(tH+f(14));c.fillStyle='rgba(255,255,255,0.95)';rr(c,tx,ty,tw2,tH,f(12));c.fill();
+  c.textAlign='left';c.fillStyle='#64748b';c.font=F(700,f(19),SANS);c.fillText(t[0],tx+f(16),ty+f(30));c.fillStyle=t[0]==='SWOLF'?'#0f766e':'#0f172a';c.font=F(800,Math.min(f(38),tH*0.45),MONO);c.fillText(t[1],tx+f(16),ty+tH-f(16))});
+ c.restore()}
+function drawResultTable(c,W,H,S,a){if(!relay())return drawIndividualResult(c,W,H,S,a);const R=relay(),D=R?legDist():+meta.dist,cps=cpList(),rows=[];for(let i=0;i<(R?4:1);i++){const L=legSummary(i);if(L)rows.push(L)}
  c.save();c.globalAlpha=a;c.fillStyle='rgba(8,15,30,0.72)';c.fillRect(0,0,W,H);
- const cols=[{h:'선수',w:2.2},{h:'영법',w:1.1},{h:R?'반응/교대':'반응',w:1.3},{h:'브레이크아웃',w:1.7},...cps.map(m=>({h:`${m}m`,w:1.1,cp:m})),{h:'스트로크',w:1.1},{h:'SPM',w:0.9},{h:'돌핀킥',w:0.9}];
+ const cols=[{h:'선수',w:2.2},{h:'영법',w:1.1},{h:R?'반응/교대':'반응',w:1.3},{h:'브레이크아웃',w:1.7},...cps.map(m=>({h:`${m}m`,w:1.1,cp:m})),{h:'스트로크',w:1.1},{h:'SWOLF',w:1.0},{h:'SPM',w:0.9},{h:'돌핀킥',w:0.9}];
  const tw=W*0.92,tot=cols.reduce((x,y)=>x+y.w,0),u=tw/tot,fs=Math.min(26*S,u*0.95*0.42),rh=fs*2.3,x0=(W-tw)/2;
  const s0=findT('start'),f0=findT('finish'),off=parseTime(meta.official);
  const title=(R?`4×${D}M ${meta.mode==='medley'?'MEDLEY':'FREESTYLE'} RELAY`:`${meta.dist}M ${meta.stroke}`)+' · 결과';
@@ -440,7 +467,7 @@ function drawResultTable(c,W,H,S,a){const R=relay(),D=R?legDist():+meta.dist,cps
  c.textAlign='center';c.font=F(700,fs*0.85,SANS);c.fillStyle='#fff';cols.forEach(col=>c.fillText(col.h,col.x+col.w*u/2,y0+rh*0.62));
  rows.forEach((r,k)=>{const y=y0+rh*(k+1);if(k%2){c.fillStyle='rgba(226,232,240,0.7)';c.fillRect(x0,y,tw,rh)}
   const cells=[R?`${k+1}. ${r.name}`:r.name,r.stroke,r.rt!=null?((r.ex&&r.rt>=0?'+':'')+r.rt.toFixed(2)):'--',r.bo?`${r.bo.x}m ${r.bo.t.toFixed(2)}`:'--',
-   ...r.cp.map(v=>v!=null?fmtRace(v):'--'),r.n?String(r.n):'--',r.spm?r.spm.toFixed(1):'--',r.kick?String(r.kick):'--'];
+   ...r.cp.map(v=>v!=null?fmtRace(v):'--'),r.n?String(r.n):'--',r.swolf!=null?r.swolf.toFixed(1):'--',r.spm?r.spm.toFixed(1):'--',r.kick?String(r.kick):'--'];
   cells.forEach((v,j)=>{const col=cols[j];const ci=j-4;const isBest=col.cp!=null&&best[ci]!=null&&r.cp[ci]===best[ci];
    c.fillStyle=isBest?'#15803d':col.cp===D?'#7c3aed':'#0f172a';c.font=F(j===0||col.cp===D||isBest?800:600,(j===0?fs*0.95:fs),j<2?SANS:MONO);
    c.textAlign=j===0?'left':'center';c.fillText(v,j===0?col.x+fs*0.5:col.x+col.w*u/2,y+rh*0.64,col.w*u-fs*0.4)})});
@@ -619,12 +646,12 @@ function renderSum(){const f=findT('finish'),s=findT('start');const t=f!=null?f:
  let avgSpm=0;if(strokes.length>=2&&strokes[strokes.length-1].t>strokes[0].t)avgSpm=60*(strokes.length-1)/(strokes[strokes.length-1].t-strokes[0].t);if(armMode())avgSpm/=2;
  const avgV=(s!=null&&f!=null&&f>s)?+meta.dist/(parseTime(meta.official)||(f-s)):null;
  const bo=marks.find(m=>m.bo),rt0=marks.find(m=>m.type==='rt'),rq=rt0&&rtBase(rt0.t-1e-6);
- const it=[[s!=null&&f!=null?fmtRace(parseTime(meta.official)||(f-s)):'--',parseTime(meta.official)?'기록 (공식)':'기록'],[rq&&!rq.ex?(rt0.t-rq.b).toFixed(2)+'s':'--','스타트 반응'],[bo?`${bo.x}m · ${(bo.t-bo.wt).toFixed(2)}s`:'--','브레이크아웃'],[strokes.length+'회','스트로크 수'],[avgSpm?avgSpm.toFixed(1):'--',armMode()?'평균 SPM (사이클)':'평균 SPM'],[avgV?avgV.toFixed(2)+' m/s':'--','평균 속도'],[bo?kicksBetween(bo.wt,bo.t)+'회':(marks.some(m=>m.type==='kick')?marks.filter(m=>m.type==='kick').length+'회':'--'),'돌핀킥 (첫 잠영)']];
+ const it=[[s!=null&&f!=null?fmtRace(parseTime(meta.official)||(f-s)):'--',parseTime(meta.official)?'기록 (공식)':'기록'],[rq&&!rq.ex?(rt0.t-rq.b).toFixed(2)+'s':'--','스타트 반응'],[bo?`${bo.x}m · ${(bo.t-bo.wt).toFixed(2)}s`:'--','브레이크아웃'],[strokes.length+'회','스트로크 수'],[avgSpm?avgSpm.toFixed(1):'--',armMode()?'평균 SPM (사이클)':'평균 SPM'],[avgV?avgV.toFixed(2)+' m/s':'--','평균 속도'],[bo?kicksBetween(bo.wt,bo.t)+'회':(marks.some(m=>m.type==='kick')?marks.filter(m=>m.type==='kick').length+'회':'--'),'돌핀킥 (첫 잠영)'],[(()=>{if(relay())return'--';const q=legSummary(0);return q&&q.swolf!=null?q.swolf.toFixed(1):'--'})(),+meta.dist>+meta.pool?'SWOLF (길이당 평균)':'SWOLF']];
  $('sum').innerHTML=it.map(a=>`<div><b class="mono">${a[0]}</b><small>${a[1]}</small></div>`).join('');
  if(!relay()){$('legSum').innerHTML='';return}
  const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
- let h='<table><thead><tr><th>주자</th><th>영법</th><th>구간</th><th>스트로크</th><th>SPM</th><th>킥</th></tr></thead><tbody>';
- for(let i=0;i<4;i++){const L=legStat(i);h+=`<tr><td>${i+1}. ${esc(meta.legs[i]||'-')}</td><td>${KOR[legStroke(i)]}</td><td class="mono">${L&&L.time!=null?fmtRace(L.time):'--'}</td><td class="mono">${L?L.n:'--'}</td><td class="mono">${L&&L.spm?L.spm.toFixed(1):'--'}</td><td class="mono">${(()=>{const[a,b]=legBounds(i);return a==null?'--':marks.filter(m=>m.type==='kick'&&m.t>a&&(b==null||m.t<=b)).length})()}</td></tr>`}
+ let h='<table><thead><tr><th>주자</th><th>영법</th><th>구간</th><th>스트로크</th><th>SPM</th><th>SWOLF</th><th>킥</th></tr></thead><tbody>';
+ for(let i=0;i<4;i++){const L=legStat(i);h+=`<tr><td>${i+1}. ${esc(meta.legs[i]||'-')}</td><td>${KOR[legStroke(i)]}</td><td class="mono">${L&&L.time!=null?fmtRace(L.time):'--'}</td><td class="mono">${L?L.n:'--'}</td><td class="mono">${L&&L.spm?L.spm.toFixed(1):'--'}</td><td class="mono">${(()=>{const q=legSummary(i);return q&&q.swolf!=null?q.swolf.toFixed(1):'--'})()}</td><td class="mono">${(()=>{const[a,b]=legBounds(i);return a==null?'--':marks.filter(m=>m.type==='kick'&&m.t>a&&(b==null||m.t<=b)).length})()}</td></tr>`}
  const nl=legTs().length;if(nl<3)h+=`</tbody></table><p class="hint" style="color:#c2410c">교대 터치가 ${nl}개만 찍혀 있어요 (3개 필요). 교대 순간으로 이동해서 보라색 '교대 터치'를 누르면, 이미 찍은 스트로크가 주자별로 자동으로 다시 나뉘어요.</p>`;else h+='</tbody></table>';
  $('legSum').innerHTML=h}
 
